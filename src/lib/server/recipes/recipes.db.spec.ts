@@ -88,6 +88,18 @@ describeDb('recipe read services', () => {
 		expect(titles(await listRecipes(family, { search: 'moist' }))).toEqual(['Banana Bread']);
 	});
 
+	it('ignores accents in both the term and the text', async () => {
+		const accentFamily = await insertFamily();
+		await insertRecipe(accentFamily, { title: 'Köttbullar' });
+		await insertRecipe(accentFamily, { title: 'Crème brulee' });
+		const search = async (term: string) =>
+			titles(await listRecipes(accentFamily, { search: term }));
+		expect(await search('kottbullar')).toEqual(['Köttbullar']);
+		expect(await search('KÖTTBULLAR')).toEqual(['Köttbullar']);
+		expect(await search('creme')).toEqual(['Crème brulee']);
+		expect(await search('crème')).toEqual(['Crème brulee']);
+	});
+
 	it('matches LIKE wildcards literally', async () => {
 		expect(titles(await listRecipes(family, { search: '100%' }))).toEqual(['Banana Bread']);
 		expect(await listRecipes(family, { search: '%' })).toHaveLength(1);

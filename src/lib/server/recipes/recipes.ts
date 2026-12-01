@@ -1,4 +1,4 @@
-import { and, eq, exists, ilike, inArray, or, type SQL } from 'drizzle-orm';
+import { and, eq, exists, ilike, inArray, or, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import { db, type DbExecutor } from '#lib/server/db/index.ts';
 import {
 	categories,
@@ -38,7 +38,7 @@ export async function recipeBelongsToFamily(recipeId: number, familyId: number):
 }
 
 interface RecipeFilters {
-	/** Case-insensitive substring of the title or description. */
+	/** Case- and accent-insensitive substring of the title or description. */
 	search?: string;
 	/** Exact tag name. */
 	tag?: string;
@@ -59,8 +59,10 @@ export async function listRecipes(
 
 	const conditions: (SQL | undefined)[] = [eq(recipes.familyId, familyId)];
 	if (search) {
-		const pattern = `%${escapeLike(search)}%`;
-		conditions.push(or(ilike(recipes.title, pattern), ilike(recipes.description, pattern)));
+		const pattern = `%${escapeLike(stripAccents(search))}%`;
+		conditions.push(
+			or(ilike(unaccented(recipes.title), pattern), ilike(unaccented(recipes.description), pattern))
+		);
 	}
 	if (tag) {
 		conditions.push(
@@ -330,6 +332,16 @@ const SUMMARY_RELATIONS = {
 
 function clip(value: string | undefined): string | undefined {
 	return value ? value.slice(0, MAX_FILTER_LENGTH) : undefined;
+}
+
+/** Drops combining marks, so "köttbullar" becomes "kottbullar". */
+function stripAccents(value: string): string {
+	return value.normalize('NFD').replace(/\p{M}/gu, '');
+}
+
+/** SQL twin of `stripAccents` (shortcut: ß, ø, æ, ł don't decompose, so they stay; upgrade to `unaccent` if that matters). */
+function unaccented(column: SQLWrapper) {
+	return sql`regexp_replace(normalize(${column}, NFD), ${sql.raw(String.raw`'[\u0300-\u036f]'`)}, '', 'g')`;
 }
 
 /** Makes `%`, `_` and `\` match themselves in an ILIKE pattern. */
