@@ -17,10 +17,10 @@ done, so it doesn't get forgotten.
   - In the planner, on the target day (meal date minus days before), in a "Prep for upcoming
     meals" area of that day, with a reference to the meal it's for. Example: "Soak chickpeas –
     for Sunday dinner: Hummus".
-  - In the daily sheet (ticket 03), in that day's "Prep for upcoming meals" place.
+  - It prints with the planner (ticket 02); its edit controls are hidden in print.
 - **Before the camp starts**: a reminder whose target day falls before the first camp day (for
   example soaking for Friday lunch) shows in a "Before camp" box at the top of the first day,
-  in both the planner and the sheet.
+  on the planner.
 - **Date math** (target day, grouping by day, the before-camp case) is a pure function in
   `src/lib/shared/camp/`, with unit tests.
 
@@ -38,8 +38,8 @@ Both are set together or both null; validate in the action.
 - [ ] A user can set, edit and clear a reminder on a planned dish. The form works before
       hydration.
 - [ ] Days before is validated (0–3) and the note is required when days before is set.
-- [ ] The reminder shows on the correct earlier day in the planner and the daily sheet, with
-      the meal it belongs to.
+- [ ] The reminder shows on the correct earlier day in the planner, on screen and in print
+      preview, with the meal it belongs to.
 - [ ] Reminders for days before the camp show in a "Before camp" box on the first day.
 - [ ] Unit tests for the date math, including the before-camp case and 0 days before.
 - [ ] Family-scoped.
@@ -56,14 +56,14 @@ Both are set together or both null; validate in the action.
 
 ## Depends on
 
-01 – Week planner. Fills the prep placeholder in 03 if 03 is built.
+01 – Week planner. Prints with the planner if 02 is built.
 
 ## Plan-mode prompt
 
 ```
-Read CLAUDE.md, tickets/README.md, tickets/01-week-planner.md, tickets/03-daily-sheet.md and
+Read CLAUDE.md, tickets/README.md, tickets/01-week-planner.md, tickets/02-print.md and
 tickets/04-prep-ahead.md. We are on the `tuur` branch (summer-camp instance of Yumbry); tickets
-01 and 03 are implemented (if 03 isn't, skip the daily-sheet part).
+01 and 02 are implemented (if 02 isn't, skip the print part).
 
 Plan the implementation of ticket 04 (prep-ahead reminders) only. The "Decisions" sections are
 settled: don't re-ask them.

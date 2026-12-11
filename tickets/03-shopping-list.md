@@ -1,4 +1,4 @@
-# 02 – Shopping list
+# 03 – Shopping list
 
 ## Goal
 
@@ -60,7 +60,8 @@ Turn the planned meals of a date range into one shopping list:
 - **Output**:
   - **Check off in the app**: a form action per tick, shared with everyone in the family. It
     works on a phone before hydration.
-  - **Print**: a print view of the list grouped by section, with no app chrome.
+  - **Print**: a print view of the list grouped by section, with no app chrome,
+    reusing the print styles from ticket 02.
   - **CSV**: a download with section, item, amount, unit, ticked and sources, as a
     `+server.ts` like `src/routes/(app)/recipes/[id]/export/+server.ts`. It must open cleanly
     in Excel and Google Sheets (UTF-8 BOM, quoting).
@@ -114,10 +115,10 @@ Turn the planned meals of a date range into one shopping list:
 ## Plan-mode prompt
 
 ```
-Read CLAUDE.md, tickets/README.md, tickets/01-week-planner.md and tickets/02-shopping-list.md.
+Read CLAUDE.md, tickets/README.md, tickets/01-week-planner.md and tickets/03-shopping-list.md.
 We are on the `tuur` branch (summer-camp instance of Yumbry); ticket 01 is implemented.
 
-Plan the implementation of ticket 02 (shopping list) only. The "Decisions" sections are settled:
+Plan the implementation of ticket 03 (shopping list) only. The "Decisions" sections are settled:
 don't re-ask them. Treat the data model sketch as a starting point.
 
 Reuse:

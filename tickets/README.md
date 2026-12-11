@@ -7,12 +7,12 @@ in plan mode.
 | #   | Ticket                                                            | Depends on | Status   |
 | --- | ----------------------------------------------------------------- | ---------- | -------- |
 | 01  | [Week planner with headcount and diet groups](01-week-planner.md) | –          | required |
-| 02  | [Shopping list](02-shopping-list.md)                              | 01         | required |
-| 03  | [Printable daily sheet](03-daily-sheet.md)                        | 01         | required |
-| 04  | [Prep-ahead reminders](04-prep-ahead.md)                          | 01 (03)    | optional |
-| 05  | [Kitchen crew rota](05-crew-rota.md)                              | 01 (03)    | optional |
+| 02  | [Print recipes and planner](02-print.md)                          | 01         | required |
+| 03  | [Shopping list](03-shopping-list.md)                              | 01         | required |
+| 04  | [Prep-ahead reminders](04-prep-ahead.md)                          | 01 (02)    | optional |
+| 05  | [Kitchen crew rota](05-crew-rota.md)                              | 01 (02)    | optional |
 
-Build them in this order. 04 and 05 add to the planner, and to the daily sheet if 03 is built.
+Build them in this order. 04 and 05 add to the planner, so they print with it (ticket 02).
 
 ## Shared decisions
 

@@ -1,5 +1,5 @@
 // How many portions each part of a planned dish must make. The recipe page, the shopping list and
-// the daily sheet all count through here, so they agree.
+// the recipe printout all count through here, so they agree.
 
 export interface DietGroup {
 	id: number;
