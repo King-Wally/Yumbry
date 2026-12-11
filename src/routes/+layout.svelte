@@ -4,6 +4,7 @@
 	import { page } from '$app/state';
 	import { onMount, untrack } from 'svelte';
 	import {
+		CalendarDays,
 		Camera,
 		FileUp,
 		Link as LinkIcon,
@@ -71,6 +72,13 @@
 					<nav class="text-sm font-medium text-stone-600">
 						{#if data.user}
 							<div class="relative flex items-center gap-2">
+								<a
+									href="/planner"
+									class="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 transition hover:bg-stone-100 hover:text-clay"
+								>
+									<CalendarDays class="h-4 w-4" />
+									{m.nav_planner()}
+								</a>
 								<PopoverMenu
 									triggerClass="rounded-md bg-clay px-3 py-1.5 text-white transition hover:bg-clay/90 data-[state=open]:bg-clay/90"
 									panelClass="rounded-md border border-stone-200 bg-white text-nowrap shadow-lg"

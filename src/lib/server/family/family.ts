@@ -1,6 +1,14 @@
 import { and, asc, count, eq, inArray, ne, notExists, sql } from 'drizzle-orm';
 import { db, type DbExecutor } from '#lib/server/db/index.ts';
-import { categories, families, recipes, tags, users } from '#lib/server/db/schema.ts';
+import {
+	categories,
+	dietGroups,
+	families,
+	plannedDishes,
+	recipes,
+	tags,
+	users
+} from '#lib/server/db/schema.ts';
 import { FamilyError } from '#lib/server/family/errors.ts';
 import { randomToken } from '#lib/server/http/token.ts';
 import { deleteRecipeUploadsDir } from '#lib/server/uploads/storage.ts';
@@ -141,6 +149,15 @@ async function mergeFamilyContent(tx: DbExecutor, from: number, to: number): Pro
 	// author_id is deliberately untouched, and photo directories are keyed by recipe id, so nothing
 	// on disk has to move. Versions hang off the recipe and come along.
 	await tx.update(recipes).set({ familyId: to }).where(eq(recipes.familyId, from));
+
+	// The camp plan comes along; recipe variations hang off their recipe and group, so they follow.
+	// Diet groups aren't merged by name: a clash shows on camp settings, which refuses to save it.
+	await tx.update(dietGroups).set({ familyId: to }).where(eq(dietGroups.familyId, from));
+	await tx.update(plannedDishes).set({ familyId: to }).where(eq(plannedDishes.familyId, from));
+	// The target's headcount wins; the joiner's fills in only when the target has none.
+	await tx.execute(sql`
+		UPDATE families SET headcount = (SELECT headcount FROM families WHERE id = ${from})
+		 WHERE id = ${to} AND headcount IS NULL`);
 }
 
 async function familyIdOf(tx: DbExecutor, userId: string): Promise<number> {

@@ -9,14 +9,16 @@ instructions. It works without wifi once printed.
 ## Decisions
 
 - **Range**: print one day, or the whole camp at once, with each day starting on a new page.
-- **Content per day**, in slot order. For each dish, the main recipe first, then each diet-group
-  replacement, with:
-  - the recipe title, diet group (if any) and portion count, for example "Lasagne – 74" and
-    "Veggie lasagne (Vegetarian) – 6"
+- **Content per day**, in slot order. For each dish, the main dish first, then each diet group's
+  variation (ticket 01), with:
+  - the recipe title, diet group (if any) and portion count, for example "Chili – 74" and
+    "Chili (Vegetarians) – 6"
   - the ingredients, scaled to that portion count with `scaleIngredients`
-    (`src/lib/shared/recipe/scaling.ts`) and formatted the way the recipe page does
-  - the full instructions (`instructions` table), in order
-- **Portions** come from `portionsForDish` (ticket 01), so the sheet, planner and shopping list
+    (`src/lib/shared/recipe/scaling.ts`) and formatted the way the recipe page does; a
+    variation lists its own lines (`applyVariation`), marked like the recipe page marks them
+  - the full instructions (`instructions` table), in order, once per dish, with each
+    variation's note
+- **Portions** come from `portionsForDish` (ticket 01), so the sheet, recipe pages and shopping list
   always agree.
 - **Placeholders for the optional tickets**:
   - Each slot has a place for the crew (ticket 05).
@@ -36,16 +38,16 @@ instructions. It works without wifi once printed.
 
 ## Data model sketch
 
-No new tables. It reads `planned_dishes`, `planned_dish_variants`, `diet_groups`,
-`camp_settings`, `meal_slots`, `recipes`, `ingredients` and `instructions`.
+No new tables. It reads `planned_dishes`, `recipe_variations`, `diet_groups`, `families`
+(headcount), `recipes`, `ingredients` and `instructions`.
 
 ## Acceptance criteria
 
-- [ ] The single-day view shows every slot with its dishes, replacements, portion counts,
+- [ ] The single-day view shows every slot with its dishes, variations, portion counts,
       scaled ingredients and instructions.
 - [ ] The whole-camp view shows all 8 days. In print preview each day starts on a new page.
 - [ ] Print preview shows no app chrome.
-- [ ] Amounts match the planner and the shopping list for the same day.
+- [ ] Amounts match the recipe pages and the shopping list for the same day.
 - [ ] Empty slots and days without dishes are handled gracefully, for example "Nothing
       planned".
 - [ ] Family-scoped: a user only sees their family's plan.

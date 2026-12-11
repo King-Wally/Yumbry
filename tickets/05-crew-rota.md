@@ -19,8 +19,9 @@ show on the planner and the printed daily sheet.
 ## Data model sketch
 
 - `crew_members`: `id`, `family_id`, `name`, `sort_order`. Unique on (`family_id`, `name`).
-- `meal_crew`: `family_id`, `date`, `slot_id` (FK meal_slots, cascade), `crew_member_id`
-  (FK crew_members, cascade). Unique on (`date`, `slot_id`, `crew_member_id`).
+- `meal_crew`: `family_id`, `date`, `slot` (text, one of the fixed `MEAL_SLOTS` in
+  `src/lib/shared/camp/slots.ts`, as on `planned_dishes`), `crew_member_id` (FK crew_members,
+  cascade). Unique on (`family_id`, `date`, `slot`, `crew_member_id`).
 
 ## Acceptance criteria
 
@@ -28,9 +29,10 @@ show on the planner and the printed daily sheet.
       forms work before hydration.
 - [ ] In the planner a user can assign and unassign one or more crew members per slot per day.
 - [ ] Assigned names show in the planner cell and in the daily sheet's crew place.
-- [ ] Removing a crew member or a meal slot removes the related assignments.
+- [ ] Removing a crew member removes their assignments.
 - [ ] Family-scoped: another family's crew is never visible or assignable. The action checks
-      that the crew member and slot belong to the family.
+      that the crew member belongs to the family, that the date is a camp day (`isCampDay`) and
+      that the slot is a meal slot (`isMealSlot`).
 - [ ] A db spec for the crew service.
 - [ ] An e2e spec: add crew → assign to a slot → see the names on the planner and on the daily
       sheet.
@@ -45,7 +47,7 @@ show on the planner and the printed daily sheet.
 
 ## Depends on
 
-01 – Week planner (meal slots, camp settings page). Fills the crew placeholder in 03 if 03 is
+01 – Week planner (the fixed meal slots, camp settings page). Fills the crew placeholder in 03 if 03 is
 built.
 
 ## Plan-mode prompt

@@ -1,6 +1,6 @@
 import { error, redirect, type RequestEvent } from '@sveltejs/kit';
 import type { Session } from '#lib/server/auth/better-auth.ts';
-import { parseRecipeId } from '#lib/server/recipes/recipe-id.ts';
+import { parseId } from '#lib/shared/id.ts';
 import { rememberReturnTo } from '#lib/server/auth/return-to.ts';
 import { recipeBelongsToFamily } from '#lib/server/recipes/recipes.ts';
 
@@ -41,7 +41,7 @@ export async function requireRecipe(
 	rawId: string | undefined
 ): Promise<SignedIn & { recipeId: number }> {
 	const signedIn = requireUser(event);
-	const recipeId = parseRecipeId(rawId);
+	const recipeId = parseId(rawId);
 	if (recipeId === null || !(await recipeBelongsToFamily(recipeId, signedIn.familyId))) {
 		recipeNotFound();
 	}

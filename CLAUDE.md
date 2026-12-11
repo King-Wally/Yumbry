@@ -47,11 +47,12 @@ bun --bun vitest run src/lib/server/uploads/storage.spec.ts   # one file
 
 Database (Drizzle):
 
-| Script                | What it does                                                                                                                  |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
-| `bun run db:migrate`  | `scripts/migrate.ts`: bring `DATABASE_URL` up to date with `drizzle/`. Idempotent; the Docker image runs it on every start.   |
-| `bun run db:generate` | `drizzle-kit generate`: a new migration from `schema.ts` changes. Reports "No schema changes" while `schema.ts` is untouched. |
-| `bun run db:studio`   | `drizzle-kit studio`.                                                                                                         |
+| Script                | What it does                                                                                                                                                   |
+| --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bun run db:migrate`  | `scripts/migrate.ts`: bring `DATABASE_URL` up to date with `drizzle/`. Idempotent; the Docker image runs it on every start.                                    |
+| `bun run db:generate` | `drizzle-kit generate`: a new migration from `schema.ts` changes. Reports "No schema changes" while `schema.ts` is untouched.                                  |
+| `bun run db:studio`   | `drizzle-kit studio`.                                                                                                                                          |
+| `bun run db:revert`   | `scripts/revert.ts`: undo the newest applied migration with its hand-written `drizzle/down/<tag>.sql`. Dev only; `--force` if the applied one was regenerated. |
 
 Local dev needs a `.env` with `DATABASE_URL` pointing at `localhost` (start just Postgres with
 `docker compose up -d db`) and `ORIGIN=http://localhost:5173`. `BETTER_AUTH_SECRET` falls back to a
@@ -153,7 +154,7 @@ error page. Rate-limit messages are translated per request too.
 
 Routes live in `src/routes/` (file-based). Protected pages sit in the `(app)` group: `/`, `/recipes/new`,
 `/recipes/[id]` with `edit`, `versions`, `ai-improve` and `export`, `/import` with `url` and `photo`,
-`/create-with-ai`, `/settings`, `/onboarding`. Public pages stay outside it: `/login`, `/register`,
+`/create-with-ai`, `/settings`, `/onboarding`, `/planner` with `pick`, `/camp/settings`. Public pages stay outside it: `/login`, `/register`,
 `/logout` (action only), `/forgot-password`, `/reset-password`, `/join-family/[token]`,
 `/share/[token]`. Invite, share and reset links in emails and messages point at these pages.
 
@@ -301,6 +302,26 @@ that only accepts `recipes/<id>/<plain file name>.webp`, copy and delete helpers
 `/uploads/[...path]` answers 401 signed out and 404 for anything that isn't the family's file, with
 `Cache-Control: private` and `nosniff`. `BODY_SIZE_LIMIT=30M` (image and e2e config) leaves room
 for a 25 MB photo plus the rest of the form.
+
+### Camp planner
+
+This branch cooks for one summer camp (2027-08-13 to 2027-08-20, `#lib/shared/camp/dates.ts`).
+`/camp/settings` holds the family's headcount (`families.headcount`, null until saved) and its
+diet groups (`diet_groups`: name, count). `/planner` shows the camp days × the five fixed meal
+slots (`#lib/shared/camp/slots.ts`; no table) and its dishes (`planned_dishes`) as links, in the
+order they were added, with no portions; `/planner/pick` adds one through the recipe list's search. Everyone eats the same dish: a recipe carries at most
+one **variation** per diet group (`recipe_variations`: ingredient changes as jsonb, plus a note),
+edited on `/recipes/[id]/variations`, and a group without one eats the main dish. A change points
+at a main line by its text (`applyVariation`, `#lib/shared/camp/variations.ts`); once that line
+is edited the change is stale, flagged in the UI, and its replacement line is still counted.
+Saving variations writes a recipe version (snapshots keep the group's id and name; a revert matches the id, then the name), a revert restores
+them, and share links, export and share-import leave them out. Removing a group deletes its
+variations. Portions always come from `portionsForDish` (`#lib/shared/camp/portions.ts`): main
+= headcount − the groups with a variation. The recipe page opens at the main portions and
+switches to a group's version with `?variation=<groupId>`. Deleting a planned recipe is refused by
+the recipe page's action (`plannedUses`); the foreign keys cascade only so that a family's delete
+goes through. The service is `#lib/server/camp/camp.ts`; variations are saved by
+`saveVariations` in `#lib/server/recipes/recipes.ts`.
 
 ### Public share links
 

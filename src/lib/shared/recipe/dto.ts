@@ -1,3 +1,5 @@
+import type { VariationChange } from '#lib/shared/camp/variations.ts';
+
 export interface Tag {
 	id: number;
 	name: string;
@@ -62,11 +64,24 @@ export interface RecipeDetail extends RecipeSummary {
 	ingredients: Ingredient[];
 	/** In `step_number` order. */
 	instructions: Instruction[];
+	/** The diet groups' variations, in the groups' order. Family-visible only. */
+	variations: RecipeVariation[];
+}
+
+/** How one diet group's version of the recipe differs from the main dish. */
+export interface RecipeVariation {
+	diet_group_id: number;
+	group_name: string;
+	note: string | null;
+	changes: VariationChange[];
 }
 
 /** A recipe as a public share link shows it: without its own ids, the token or the notes, plus the
  * viewer's family's id for it when that family owns it (so the page can point there instead). */
-export type SharedRecipe = Omit<RecipeDetail, 'id' | 'share_token' | 'category_id' | 'notes'> & {
+export type SharedRecipe = Omit<
+	RecipeDetail,
+	'id' | 'share_token' | 'category_id' | 'notes' | 'variations'
+> & {
 	own_recipe_id: number | null;
 };
 

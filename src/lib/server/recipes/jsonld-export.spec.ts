@@ -48,6 +48,7 @@ const fullRecipe: RecipeDetail = {
 		{ id: 1, recipe_id: 1, step_number: 1, text: 'Mix dry ingredients.' },
 		{ id: 2, recipe_id: 1, step_number: 2, text: 'Cook on a griddle.' }
 	],
+	variations: [],
 	tags: [
 		{ id: 1, name: 'breakfast' },
 		{ id: 2, name: 'easy' }

@@ -1,4 +1,4 @@
-import type { RecipeSnapshot } from '#lib/shared/recipe/snapshot.ts';
+import type { RecipeSnapshot, SnapshotVariation } from '#lib/shared/recipe/snapshot.ts';
 import { toNullableNumber } from '#lib/shared/recipe/numeric.ts';
 
 /** A run of text on one side of a comparison; `changed` runs get highlighted. */
@@ -35,6 +35,8 @@ export interface DiffPane {
 	servings: { value: string; changed: boolean };
 	ingredients: Segment[][];
 	instructions: Segment[][];
+	/** One entry per variation change or note line, each led by its group's name. */
+	variations: Segment[][];
 }
 
 interface RecipeDiff {
@@ -147,6 +149,21 @@ function noteLines(notes: string | null | undefined): string[] {
 		.filter(Boolean);
 }
 
+/** The variations as lines to compare: "Vegans: 2 eggs → 2 tbsp flax", "Vegans: + …", "Vegans:
+ * − …", and the note's lines in quotes. */
+function variationLines(variations: SnapshotVariation[] | undefined): string[] {
+	return (variations ?? []).flatMap(({ group, note, changes }) => [
+		...changes.map(({ from, to }) =>
+			from === null
+				? `${group}: + ${to}`
+				: to === null
+					? `${group}: − ${from}`
+					: `${group}: ${from} → ${to}`
+		),
+		...noteLines(note).map((line) => `${group}: “${line}”`)
+	]);
+}
+
 export function diffRecipes(old: RecipeSnapshot, current: RecipeSnapshot): RecipeDiff {
 	let changeCount = 0;
 	const flag = (changed: boolean) => {
@@ -202,7 +219,11 @@ export function diffRecipes(old: RecipeSnapshot, current: RecipeSnapshot): Recip
 		noteLines(old.notes),
 		noteLines(current.notes)
 	);
-	changeCount += ingredientChanges + stepChanges + noteChanges;
+	const [variationsOld, variationsCur, variationChanges] = listDiff(
+		variationLines(old.variations),
+		variationLines(current.variations)
+	);
+	changeCount += ingredientChanges + stepChanges + noteChanges + variationChanges;
 
 	return {
 		old: {
@@ -215,7 +236,8 @@ export function diffRecipes(old: RecipeSnapshot, current: RecipeSnapshot): Recip
 			nutrition: nutritionOld,
 			servings: { value: old.servings, changed: servingsChanged },
 			ingredients: ingredientsOld,
-			instructions: stepsOld
+			instructions: stepsOld,
+			variations: variationsOld
 		},
 		current: {
 			title: titleCur,
@@ -227,7 +249,8 @@ export function diffRecipes(old: RecipeSnapshot, current: RecipeSnapshot): Recip
 			nutrition: nutritionCur,
 			servings: { value: current.servings, changed: servingsChanged },
 			ingredients: ingredientsCur,
-			instructions: stepsCur
+			instructions: stepsCur,
+			variations: variationsCur
 		},
 		changeCount
 	};

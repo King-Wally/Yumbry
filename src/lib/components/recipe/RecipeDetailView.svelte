@@ -1,8 +1,10 @@
 <script lang="ts">
-	import { ExternalLink } from '@lucide/svelte';
+	import { ExternalLink, TriangleAlert } from '@lucide/svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
+	import type { VariationChange, VariationLine } from '#lib/shared/camp/variations.ts';
 	import { DEFAULT_LOCALE, isSupportedLocale } from '#lib/shared/i18n/locale.ts';
+	import { parseIngredientLine } from '#lib/shared/recipe/ingredient-parser.ts';
 	import { toNumber } from '#lib/shared/recipe/numeric.ts';
 	import type { RecipeDetail } from '#lib/shared/recipe/dto.ts';
 	import { scaleIngredients } from '#lib/shared/recipe/scaling.ts';
@@ -16,19 +18,29 @@
 
 	/**
 	 * The read-only body of a recipe: summary card, photo, scalable ingredients and steps. Owns the
-	 * servings stepper, which starts at the recipe's own servings — wrap it in `{#key}` per recipe
-	 * so switching recipes starts over.
+	 * servings stepper, which starts at `initialServings` or else the recipe's own servings — wrap
+	 * it in `{#key}` per recipe so switching recipes starts over.
 	 */
 	interface Props {
 		/** Only the displayed fields are read, so both a family recipe and one viewed through a
 		 * public share link (which has no notes) fit. */
 		recipe: Omit<
 			RecipeDetail,
-			'id' | 'share_token' | 'category_id' | 'created_at' | 'updated_at' | 'notes'
+			'id' | 'share_token' | 'category_id' | 'created_at' | 'updated_at' | 'notes' | 'variations'
 		> & { notes?: string | null };
+		/** Where the stepper starts (the camp's servings); the recipe's own servings when absent. */
+		initialServings?: number | null;
+		/** A diet group's variation being shown: `recipe.ingredients` are then its lines, and
+		 * `lines` says per index which were swapped or added. */
+		variation?: {
+			name: string;
+			note: string | null;
+			lines: VariationLine[];
+			stale: VariationChange[];
+		} | null;
 	}
 
-	let { recipe }: Props = $props();
+	let { recipe, initialServings, variation = null }: Props = $props();
 
 	// Stored only as a valid http(s) URL (createRecipe), so this parses.
 	const sourceHost = $derived(
@@ -38,7 +50,7 @@
 	const baseServings = $derived(toNumber(recipe.servings, 1));
 	// Seeded once from the prop on purpose: the parent keys this component per recipe.
 	// svelte-ignore state_referenced_locally
-	let servings = $state(toNumber(recipe.servings, 1));
+	let servings = $state(initialServings ?? toNumber(recipe.servings, 1));
 
 	const locale = $derived.by(() => {
 		const current = getLocale();
@@ -113,12 +125,30 @@
 			<h2 class="font-serif text-xl text-stone-900">{m.recipes_detail_ingredients()}</h2>
 		</div>
 		<ServingsStepper bind:value={servings} />
+		{#if variation && variation.stale.length > 0}
+			<div
+				role="alert"
+				class="mt-4 flex gap-2 rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+			>
+				<TriangleAlert class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+				<div>
+					<p class="font-medium">{m.recipe_variation_needs_fixing()}</p>
+					<p>{m.recipe_variation_stale_description()}</p>
+					<ul class="mt-1 list-disc pl-5">
+						{#each variation.stale as change, index (index)}
+							<li>{change.from}{change.to ? ` → ${change.to}` : ''}</li>
+						{/each}
+					</ul>
+				</div>
+			</div>
+		{/if}
 		<div class="mt-4">
 			<IngredientList
 				items={scaledIngredients.map((ingredient) => ({
 					key: ingredient.id,
 					text: ingredient.displayText
 				}))}
+				line={variation ? variationLine : undefined}
 			/>
 		</div>
 	</section>
@@ -132,6 +162,14 @@
 		<h2 class="mb-3 font-serif text-xl text-stone-900">
 			{m.recipes_detail_instructions()}
 		</h2>
+		{#if variation?.note}
+			<div class="mb-4 rounded-md border border-clay/30 bg-clay/5 px-3 py-2 text-stone-700">
+				<p class="text-sm font-medium text-stone-900">
+					{m.recipe_variation_note_for({ group: variation.name })}
+				</p>
+				<p class="whitespace-pre-line">{variation.note}</p>
+			</div>
+		{/if}
 		<InstructionList
 			items={(recipe.instructions ?? []).map((step) => ({
 				key: step.id,
@@ -150,3 +188,16 @@
 		</section>
 	{/if}
 </div>
+
+{#snippet variationLine(index: number)}
+	{@const line = variation?.lines[index]}
+	{scaledIngredients[index].displayText}
+	{#if line?.kind === 'swapped'}
+		<span class="text-xs text-stone-500">
+			<!-- The name only: the main line's amount is for the recipe's own servings. -->
+			({m.recipe_variation_instead_of({ name: parseIngredientLine(line.replaces ?? '').name })})
+		</span>
+	{:else if line?.kind === 'added'}
+		<span class="text-xs text-stone-500">({m.recipe_variation_added()})</span>
+	{/if}
+{/snippet}

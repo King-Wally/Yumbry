@@ -75,7 +75,7 @@ export function shareUrl(origin: string, token: string): string {
 	return `${origin}/share/${token}`;
 }
 
-type Hidden = 'id' | 'share_token' | 'category_id' | 'notes';
+type Hidden = 'id' | 'share_token' | 'category_id' | 'notes' | 'variations';
 
 /** The recipe behind the link as a visitor sees it, or null for an unknown or stopped link. */
 export async function getSharedRecipe(
@@ -94,6 +94,7 @@ export async function getSharedRecipe(
 	delete rest.share_token;
 	delete rest.category_id;
 	delete rest.notes;
+	delete rest.variations;
 	const localPhoto = rest.image_path !== null && resolveStoredUpload(rest.image_path) !== null;
 	return {
 		...rest,

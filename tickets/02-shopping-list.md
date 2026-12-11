@@ -4,7 +4,7 @@
 
 Turn the planned meals of a date range into one shopping list:
 
-- totals combined across recipes and diet-group replacements
+- totals combined across recipes and diet-group variations
 - grouped by shop section
 - ticked off on a phone while shopping
 - printed or downloaded as CSV
@@ -19,7 +19,9 @@ Turn the planned meals of a date range into one shopping list:
 - **Each list stores its own** ticks and manual items. Ticking "butter" in one list doesn't
   tick it in another.
 - **Amounts** come from each planned recipe scaled to its portions (`portionsForDish` from
-  ticket 01): `amount × portions / recipe.servings`.
+  ticket 01): `amount × portions / recipe.servings`. The main lines are scaled to the main
+  portions; each diet group's variation contributes its own lines (`applyVariation`, swaps and
+  additions included, removals left out) scaled to the group's count.
 - **Combining lines**:
   - Lines with the same ingredient name (case-insensitive, trimmed) are combined.
   - Units that `RECOGNIZED_UNITS` (`src/lib/shared/units/labels.ts`) knows are converted with
@@ -80,8 +82,8 @@ Turn the planned meals of a date range into one shopping list:
 
 - [ ] A user can create, rename, change the range of, and delete a named list. The range must
       lie within the camp dates.
-- [ ] Totals are correct across several recipes, several days and diet-group replacements, and
-      they match the portions the planner shows.
+- [ ] Totals are correct across several recipes, several days and diet-group variations, and
+      they match the portions the recipe pages show.
 - [ ] Units are converted and combined per dimension. Mixed dimensions and unknown units stay as
       separate lines.
 - [ ] Lines without an amount appear once, with their source recipes.
@@ -92,7 +94,7 @@ Turn the planned meals of a date range into one shopping list:
 - [ ] The CSV download opens correctly in a spreadsheet, including accented names.
 - [ ] Every query is family-scoped.
 - [ ] Unit tests for the aggregation: conversion, dimension split, unknown units, no-amount
-      lines, item keys, replacements.
+      lines, item keys, variations.
 - [ ] A db spec for the list service.
 - [ ] An e2e spec for: plan meals → create list → check totals → tick an item → add a manual
       item → print view and CSV.

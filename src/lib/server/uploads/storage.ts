@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { rm } from 'node:fs/promises';
 import { UPLOADS_DIR } from '$app/env/private';
-import { parseRecipeId } from '#lib/server/recipes/recipe-id.ts';
+import { parseId } from '#lib/shared/id.ts';
 import { PHOTO_LIMIT_MB, type PhotoRefusal } from '#lib/shared/recipe/photo.ts';
 
 export { PHOTO_LIMIT_MB, type PhotoError, type PhotoRefusal } from '#lib/shared/recipe/photo.ts';
@@ -27,7 +27,7 @@ export function resolveUploadPath(root: string, relativePath: string): UploadFil
 	const segments = relativePath.split('/');
 	if (segments.length !== 3 || segments[0] !== 'recipes') return null;
 
-	const recipeId = parseRecipeId(segments[1]);
+	const recipeId = parseId(segments[1]);
 	if (recipeId === null || !FILE_NAME.test(segments[2])) return null;
 
 	const absolutePath = path.resolve(root, 'recipes', String(recipeId), segments[2]);
@@ -126,7 +126,7 @@ export async function deleteUploadedFile(storedPath: string): Promise<void> {
 
 /** Best-effort removal of everything stored for a recipe, once the recipe itself is gone. */
 export async function deleteRecipeUploadsDir(recipeId: number): Promise<void> {
-	if (parseRecipeId(String(recipeId)) === null) return;
+	if (parseId(String(recipeId)) === null) return;
 	const dir = path.join(uploadsRoot(), 'recipes', String(recipeId));
 	await rm(dir, { recursive: true, force: true }).catch((err) => {
 		console.error(`Failed to delete uploads directory ${dir}:`, err);

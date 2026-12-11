@@ -22,6 +22,9 @@ vi.mock('#lib/server/db/index.ts', async () => {
 });
 
 const { getFamily, joinFamily, leaveFamily } = await import('#lib/server/family/family.ts');
+const { addDish, getCampSettings, getPlan, saveCampSettings } =
+	await import('#lib/server/camp/camp.ts');
+const { getRecipe, saveVariations } = await import('#lib/server/recipes/recipes.ts');
 
 describeDb('getFamily', () => {
 	beforeAll(resetTestDatabase);
@@ -124,6 +127,35 @@ describeDb('joinFamily', () => {
 		expect(await familyIdOf(me)).toBe(target);
 		expect(await recipeTitles(target)).toEqual(['Bread', 'Lasagne']);
 		expect(await familyExists(mine)).toBe(false);
+	});
+
+	it("brings a lone joiner's camp plan along, and their headcount when the target has none", async () => {
+		const target = await insertFamily();
+		await insertUser(target);
+		const mine = await insertFamily();
+		const me = await insertUser(mine);
+		const lasagne = await insertRecipe(mine, {
+			title: 'Lasagne',
+			ingredients: [{ raw: '1 kg beef' }]
+		});
+		await saveCampSettings(mine, {
+			headcount: 80,
+			groups: [{ id: null, name: 'Vegetarians', count: 6 }]
+		});
+		const [group] = (await getCampSettings(mine)).dietGroups;
+		await addDish(mine, '2027-08-13', 'dinner', lasagne);
+		const [dish] = await getPlan(mine);
+		const changes = [{ from: '1 kg beef', to: '1 kg lentils' }];
+		await saveVariations(lasagne, mine, [{ dietGroupId: group.id, note: null, changes }]);
+
+		await joinFamily(me, await inviteTokenOf(target));
+
+		expect(await getCampSettings(target)).toEqual({ headcount: 80, dietGroups: [group] });
+		const [moved] = await getPlan(target);
+		expect(moved).toMatchObject({ id: dish.id, recipeId: lasagne });
+		expect((await getRecipe(lasagne, target))?.variations).toEqual([
+			{ diet_group_id: group.id, group_name: 'Vegetarians', note: null, changes }
+		]);
 	});
 
 	it('merges duplicate tags by name and keeps them on the moved recipe', async () => {

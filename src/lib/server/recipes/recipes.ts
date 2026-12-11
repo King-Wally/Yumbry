@@ -2,10 +2,12 @@ import { and, eq, exists, ilike, inArray, or, sql, type SQL, type SQLWrapper } f
 import { db, type DbExecutor } from '#lib/server/db/index.ts';
 import {
 	categories,
+	dietGroups,
 	ingredients,
 	instructions,
 	recipes,
 	recipeTags,
+	recipeVariations,
 	recipeVersions,
 	tags
 } from '#lib/server/db/schema.ts';
@@ -16,6 +18,7 @@ import {
 	upsertTags
 } from '#lib/server/recipes/tags-categories.ts';
 import { deleteRecipeUploadsDir, deleteUploadedFile } from '#lib/server/uploads/storage.ts';
+import type { VariationChange, VariationInput } from '#lib/shared/camp/variations.ts';
 import { parseIngredientLine } from '#lib/shared/recipe/ingredient-parser.ts';
 import { decimalString } from '#lib/shared/recipe/numeric.ts';
 import { toRecipeSnapshot } from '#lib/shared/recipe/snapshot.ts';
@@ -141,10 +144,14 @@ async function findRecipeDetail(
 		with: {
 			...SUMMARY_RELATIONS,
 			ingredients: { orderBy: (i, { asc }) => [asc(i.sortOrder), asc(i.id)] },
-			instructions: { orderBy: (i, { asc }) => [asc(i.stepNumber), asc(i.id)] }
+			instructions: { orderBy: (i, { asc }) => [asc(i.stepNumber), asc(i.id)] },
+			variations: { with: { dietGroup: { columns: { name: true, sortOrder: true } } } }
 		}
 	});
 	if (!row) return null;
+	const variations = row.variations.sort(
+		(a, b) => a.dietGroup.sortOrder - b.dietGroup.sortOrder || a.dietGroupId - b.dietGroupId
+	);
 
 	return {
 		recipe: {
@@ -152,7 +159,13 @@ async function findRecipeDetail(
 			notes: row.notes,
 			source_url: row.sourceUrl,
 			ingredients: row.ingredients.map(toIngredient),
-			instructions: row.instructions.map(toInstruction)
+			instructions: row.instructions.map(toInstruction),
+			variations: variations.map((v) => ({
+				diet_group_id: v.dietGroupId,
+				group_name: v.dietGroup.name,
+				note: v.note,
+				changes: v.changes as VariationChange[]
+			}))
 		},
 		familyId: row.familyId
 	};
@@ -184,23 +197,17 @@ export async function createRecipe(
 /**
  * Replaces the recipe's content, first keeping what it replaces as a version (the snapshot and the
  * update commit together, so a failed save leaves no version behind). Every save writes one, even
- * an unchanged one. The photo is left alone: the photo action owns it. Returns false if
- * the recipe isn't the family's.
+ * an unchanged one. The photo is left alone: the photo action owns it, and so are the variations
+ * unless `variations` is given (a revert). Returns false if the recipe isn't the family's.
  */
 export async function updateRecipe(
 	recipeId: number,
 	input: RecipeBody,
-	familyId: number
+	familyId: number,
+	variations?: readonly VariationInput[]
 ): Promise<boolean> {
 	return db.transaction(async (tx) => {
-		const previous = await getRecipe(recipeId, familyId, tx);
-		if (!previous) return false;
-
-		await tx.insert(recipeVersions).values({
-			recipeId,
-			savedAt: previous.updated_at,
-			snapshot: toRecipeSnapshot(previous)
-		});
+		if (!(await keepVersion(tx, recipeId, familyId))) return false;
 
 		const categoryId = await upsertCategory(tx, input.category, familyId);
 		await tx
@@ -213,8 +220,58 @@ export async function updateRecipe(
 		await tx.delete(recipeTags).where(eq(recipeTags.recipeId, recipeId));
 		await insertChildren(tx, recipeId, input, familyId);
 		await deleteOrphanedTagsAndCategories(tx, familyId);
+		if (variations) await replaceVariations(tx, recipeId, familyId, variations);
 		return true;
 	});
+}
+
+/** Replaces the recipe's diet-group variations, keeping a version first like any other edit.
+ * Groups that aren't the family's are dropped. Returns false if the recipe isn't the family's. */
+export async function saveVariations(
+	recipeId: number,
+	familyId: number,
+	variations: readonly VariationInput[]
+): Promise<boolean> {
+	return db.transaction(async (tx) => {
+		if (!(await keepVersion(tx, recipeId, familyId))) return false;
+		await tx
+			.update(recipes)
+			.set({ updatedAt: new Date() })
+			.where(and(eq(recipes.id, recipeId), eq(recipes.familyId, familyId)));
+		await replaceVariations(tx, recipeId, familyId, variations);
+		return true;
+	});
+}
+
+/** Snapshots the recipe's current state as a version; false if it isn't the family's. */
+async function keepVersion(tx: DbExecutor, recipeId: number, familyId: number): Promise<boolean> {
+	const previous = await getRecipe(recipeId, familyId, tx);
+	if (!previous) return false;
+	await tx.insert(recipeVersions).values({
+		recipeId,
+		savedAt: previous.updated_at,
+		snapshot: toRecipeSnapshot(previous)
+	});
+	return true;
+}
+
+async function replaceVariations(
+	tx: DbExecutor,
+	recipeId: number,
+	familyId: number,
+	variations: readonly VariationInput[]
+): Promise<void> {
+	await tx.delete(recipeVariations).where(eq(recipeVariations.recipeId, recipeId));
+	if (variations.length === 0) return;
+	const own = await tx
+		.select({ id: dietGroups.id })
+		.from(dietGroups)
+		.where(eq(dietGroups.familyId, familyId));
+	const ownIds = new Set(own.map((group) => group.id));
+	const rows = variations
+		.filter((v) => ownIds.has(v.dietGroupId))
+		.map((v) => ({ recipeId, dietGroupId: v.dietGroupId, note: v.note, changes: v.changes }));
+	if (rows.length > 0) await tx.insert(recipeVariations).values(rows);
 }
 
 /** Deletes the recipe (its rows and versions go with it by cascade) and its photos. Returns false

@@ -107,6 +107,28 @@ test.describe('recipe version history', () => {
 		expect(await db.recipeVersionCount(id)).toBe(1);
 	});
 
+	test('saving variations is a version, compared and reverted like any edit', async ({
+		page,
+		user,
+		db
+	}) => {
+		const id = await db.insertRecipe(user.familyId, user.id, RECIPE);
+		await db.insertDietGroup(user.familyId, 'Vegans', 3);
+		await page.goto(`/recipes/${id}/variations`);
+		await page.getByRole('button', { name: 'Add change' }).click();
+		await page.getByLabel('Vegans: ingredient 1 to change').selectOption('500 g tomatoes');
+		await page.getByLabel('Vegans: replacement 1').fill('500 g peppers');
+		await page.getByRole('button', { name: 'Save variations' }).click();
+		await expect(page.getByText('Variations saved.')).toBeVisible();
+		expect(await db.recipeVersionCount(id)).toBe(1);
+
+		await openHistory(page, id);
+		await expect(page.getByText('Vegans: 500 g tomatoes → 500 g peppers')).toBeVisible();
+		await page.getByRole('button', { name: 'Revert to this version' }).click();
+		await expect(page).toHaveURL(`/recipes/${id}`);
+		await expect(page.getByRole('link', { name: /^Vegans/ })).toHaveCount(0);
+	});
+
 	test('another family cannot see the history', async ({ newSession, user, db }) => {
 		const id = await db.insertRecipe(user.familyId, user.id, RECIPE);
 		const other = await newSession();

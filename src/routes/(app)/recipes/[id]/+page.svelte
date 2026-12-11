@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { FileDown, Pencil, RotateCcwClock, Share2, Sparkles, Trash } from '@lucide/svelte';
+	import { FileDown, Pencil, RotateCcwClock, Salad, Share2, Sparkles, Trash } from '@lucide/svelte';
 	import CollapsibleActions from '#lib/components/ui/CollapsibleActions.svelte';
 	import ConfirmDialog from '#lib/components/ui/ConfirmDialog.svelte';
 	import PageHeader from '#lib/components/ui/PageHeader.svelte';
@@ -15,7 +15,7 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 
 	let confirmDeleteOpen = $state(false);
 	let shareOpen = $state(false);
@@ -94,6 +94,13 @@
 				</a>
 			{/if}
 			<a
+				href="/recipes/{id}/variations"
+				class="inline-flex items-center gap-2 rounded-md border border-stone-300 px-3 py-1.5 text-sm transition-colors hover:border-stone-400 hover:bg-stone-100"
+			>
+				<Salad class="h-4 w-4" />
+				{m.recipe_variations_menu()}
+			</a>
+			<a
 				href="/recipes/{id}/versions"
 				class="inline-flex items-center gap-2 rounded-md border border-stone-300 px-3 py-1.5 text-sm transition-colors hover:border-stone-400 hover:bg-stone-100"
 			>
@@ -118,11 +125,40 @@
 		description={m.recipes_detail_delete_dialog_description()}
 		confirmLabel={m.common_delete()}
 		action="?/delete"
+		error={form?.deleteError}
 		danger
 	/>
 	<ShareRecipeDialog bind:open={shareOpen} shareUrl={data.shareUrl} />
 
-	{#key data.recipe.id}
-		<RecipeDetailView recipe={data.recipe} />
+	{#if data.choices.length > 0}
+		<nav aria-label={m.recipe_variation_switcher()} class="flex flex-wrap gap-2">
+			{#each data.choices as choice (choice.groupId)}
+				{@const current = (data.variation?.groupId ?? null) === choice.groupId}
+				<a
+					href={choice.groupId === null
+						? `/recipes/${id}`
+						: `/recipes/${id}?variation=${choice.groupId}`}
+					aria-current={current ? 'page' : undefined}
+					class={[
+						'rounded-full border px-3 py-1 text-sm transition-colors',
+						current
+							? 'border-clay bg-clay text-white'
+							: 'border-stone-300 text-stone-700 hover:border-stone-400 hover:bg-stone-100'
+					]}
+				>
+					{choice.name ?? m.recipe_variation_main()}{choice.servings !== null
+						? ` · ${choice.servings}`
+						: ''}
+				</a>
+			{/each}
+		</nav>
+	{/if}
+
+	{#key `${data.recipe.id}:${data.variation?.groupId}`}
+		<RecipeDetailView
+			recipe={data.recipe}
+			initialServings={data.initialServings}
+			variation={data.variation}
+		/>
 	{/key}
 </article>

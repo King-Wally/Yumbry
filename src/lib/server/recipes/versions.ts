@@ -1,8 +1,9 @@
 import { and, desc, eq } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
-import { recipes, recipeVersions } from '#lib/server/db/schema.ts';
+import { dietGroups, recipes, recipeVersions } from '#lib/server/db/schema.ts';
 import type { RecipeBody } from '#lib/server/recipes/body-schema.ts';
 import { updateRecipe } from '#lib/server/recipes/recipes.ts';
+import type { VariationInput } from '#lib/shared/camp/variations.ts';
 import { toNullableNumber } from '#lib/shared/recipe/numeric.ts';
 import type {
 	RecipeSnapshot,
@@ -77,9 +78,27 @@ export function snapshotToRecipeBody(snapshot: RecipeSnapshot): RecipeBody {
 	};
 }
 
-/** Writes the version's content back through updateRecipe, which first snapshots the state being
- * replaced, so a revert is itself undoable. Returns false if the version isn't one of the family's
- * recipe's. */
+/** The snapshot's variations for the family's diet groups, matched by id, then by name (a group
+ * removed and added again); a group that is gone loses its variation. */
+async function snapshotVariations(
+	snapshot: RecipeSnapshot,
+	familyId: number
+): Promise<VariationInput[]> {
+	const groups = await db
+		.select({ id: dietGroups.id, name: dietGroups.name })
+		.from(dietGroups)
+		.where(eq(dietGroups.familyId, familyId));
+	const ids = new Set(groups.map((g) => g.id));
+	const byName = new Map(groups.map((g) => [g.name.toLocaleLowerCase(), g.id]));
+	return (snapshot.variations ?? []).flatMap(({ group_id, group, note, changes }) => {
+		const dietGroupId = ids.has(group_id) ? group_id : byName.get(group.toLocaleLowerCase());
+		return dietGroupId === undefined ? [] : [{ dietGroupId, note, changes }];
+	});
+}
+
+/** Writes the version's content and variations back through updateRecipe, which first snapshots
+ * the state being replaced, so a revert is itself undoable. Returns false if the version isn't one
+ * of the family's recipe's. */
 export async function revertToVersion(
 	recipeId: number,
 	versionId: number,
@@ -87,5 +106,6 @@ export async function revertToVersion(
 ): Promise<boolean> {
 	const version = await getVersion(recipeId, versionId, familyId);
 	if (!version) return false;
-	return updateRecipe(recipeId, snapshotToRecipeBody(version.snapshot), familyId);
+	const variations = await snapshotVariations(version.snapshot, familyId);
+	return updateRecipe(recipeId, snapshotToRecipeBody(version.snapshot), familyId, variations);
 }

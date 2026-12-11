@@ -130,4 +130,15 @@
 			{/each}
 		</div>
 	{/if}
+
+	{#if pane.variations.length > 0}
+		<div class="border-t border-stone-100 pt-5">
+			<h4 class="mb-2 font-serif text-xl text-stone-900">{m.recipe_variations_heading()}</h4>
+			<IngredientList
+				items={pane.variations.map((segments, index) => ({ key: index, text: plain(segments) }))}
+			>
+				{#snippet line(index)}<DiffText segments={pane.variations[index]} />{/snippet}
+			</IngredientList>
+		</div>
+	{/if}
 </Card>

@@ -2,11 +2,46 @@
 
 ## Goal
 
-Plan every meal of the camp week in one place. Each planned recipe shows how many portions it
-must make, based on the camp headcount and the diet groups. This ticket also sets up the camp
+Plan every meal of the camp week in one place. Each recipe page shows how many portions it must
+make, based on the camp headcount and the diet groups. This ticket also sets up the camp
 data that tickets 02 to 05 build on.
 
 ## Decisions
+
+> **Changed in planning** (these override the points below):
+>
+> - **Meal slots are fixed**: breakfast, lunch, snack, dinner and dessert, in that order. There
+>   is no slot editor on camp settings and no `meal_slots` table.
+>
+> **Changed later: variations instead of replacement recipes.** Everyone eats the same dish, with
+> small changes for some groups (chili con carne, chili sin carne for the vegetarians):
+>
+> - **A recipe carries variations**, at most one per diet group, edited on
+>   `/recipes/[id]/variations`. A variation is a list of ingredient changes (swap a main line,
+>   leave one out, add one) plus an optional note for the steps. Amounts are written for the
+>   recipe's own servings and scale with the rest. Diet groups have no tag.
+> - **Planning a recipe** gives each group its variation automatically; a group without one eats
+>   the main dish. There are no replacement recipes and no `planned_dish_variants` table. A slot still holds several dishes.
+> - **Portions**: main = headcount − the counts of the groups with a variation on that recipe;
+>   each variation makes its group's count.
+> - **Recipe page**: opens at the main portions (the recipe's own servings while no headcount is
+>   set). Chips switch to a group's version (`?variation=<groupId>`): its ingredient lines with the
+>   changes marked, at the group's count, and its note above the steps.
+> - **A change points at a main line by its text.** When that line is edited, the change is stale:
+>   flagged "Needs fixing" on the recipe page and the variations page, and its
+>   replacement line still counts, so a vegetarian never gets the meat counted for them.
+> - **Variations are versioned**: saving them writes a recipe version, the history shows them and
+>   a revert restores them (matched by group, or by name for a group removed and added again). Share links, JSON export and share-import
+>   leave them out.
+> - **Deleting a planned recipe is refused**, with a message naming every day and slot it is
+>   planned in.
+> - **Removing a diet group removes its variations** from every recipe.
+> - The headcount is a column on `families`, not a `camp_settings` table.
+>
+> **Changed later: a lean planner.** Each dish in a slot is a link to its recipe, in the order it
+> was added, with a remove button. The planner shows no portions, no variations, no "Needs
+> fixing" flag, and dishes can't be reordered. The recipe page shows the portions per group (its
+> chips).
 
 - **Camp settings page** (new, for example `/camp/settings`, linked from the planner). It holds:
   - **Headcount**: the total number of people (for example 80).
@@ -17,17 +52,14 @@ data that tickets 02 to 05 build on.
 - **Planner** (new, for example `/planner`):
   - A grid of camp days (columns) × meal slots (rows) on wide screens, and a day-by-day list on
     phones.
-  - A slot on a day holds **several dishes** (soup, main, dessert), in order.
-  - Each dish has a **main recipe** and, optionally, a **replacement recipe per diet group**
-    (veggie lasagne for the vegetarians).
+  - A slot on a day holds **several dishes** (soup, main, dessert), in the order they were added.
+  - Each dish is one recipe; diet groups eat its **variation** where it has one (see above).
   - **Portions**:
-    - A diet group with a replacement on a dish eats the replacement.
-    - A group without one eats the main recipe.
-    - Main portions = headcount − the counts of the groups that have a replacement on that
-      dish.
-    - Example: Lasagne 74, Veggie lasagne (Vegetarian) 6, with 2 gluten-free who eat the
-      lasagne.
-  - Each dish shows its portions per recipe and links to the recipe page.
+    - A diet group with a variation on the recipe eats the variation.
+    - A group without one eats the main dish.
+    - Main portions = headcount − the counts of the groups with a variation.
+    - Example: Chili 74, its Vegetarians variation 6, with 2 gluten-free who eat the chili.
+  - Each dish links to the recipe page, which shows its portions.
   - Adding a dish means picking one of the family's recipes by title search. Reuse what the
     recipe list's search does.
 - **Recipes keep their own base servings.** Nothing changes in how recipes are entered; the app
@@ -41,7 +73,7 @@ data that tickets 02 to 05 build on.
   top-level link in the header.
 - **Shared logic**: one pure function, for example
   `portionsForDish(dish, headcount, dietGroups)` →
-  `[{ recipeId, servings, dietGroupName | null }]`, in `src/lib/shared/camp/`. Tickets 02 and
+  `[{ recipeId, servings, dietGroupId | null, dietGroupName | null }]`, in `src/lib/shared/camp/`. Tickets 02 and
   03 reuse it, so all three show the same numbers.
 
 ## Data model sketch
@@ -54,8 +86,9 @@ A starting point; plan mode may refine it.
 - `meal_slots`: `id`, `family_id`, `name`, `sort_order`.
 - `planned_dishes`: `id`, `family_id`, `date` (date), `slot_id` (FK meal_slots, cascade),
   `recipe_id` (FK recipes), `sort_order`.
-- `planned_dish_variants`: `planned_dish_id` (FK, cascade), `diet_group_id` (FK, cascade),
-  `recipe_id` (FK recipes). Unique on (`planned_dish_id`, `diet_group_id`).
+- ~~`planned_dish_variants`~~ replaced by `recipe_variations`: `id`, `recipe_id` (FK, cascade),
+  `diet_group_id` (FK, cascade), `note` text, `changes` jsonb (`{ from, to }[]`). Unique on
+  (`recipe_id`, `diet_group_id`).
 
 ## Acceptance criteria
 
@@ -65,20 +98,24 @@ A starting point; plan mode may refine it.
       translated message.
 - [ ] The planner shows all 8 camp days × all meal slots, as a grid on desktop and a day list on
       mobile.
-- [ ] A user can add, reorder and remove dishes in a slot, and set or clear a replacement
-      recipe per diet group.
-- [ ] Portions shown per dish follow the rule above and never go below 0.
-- [ ] Recipe pages open scaled to the headcount; the stepper still works.
+- [ ] A user can add and remove dishes in a slot.
+- [ ] A user can give a recipe a variation per diet group (swap, leave out or add lines, plus a
+      note) and see it on the recipe page at the group's count.
+- [ ] A change whose main line was edited is flagged "Needs fixing" and still counts its
+      replacement line.
+- [ ] Saving variations writes a recipe version; reverting restores them.
+- [ ] Portions on the recipe page follow the rule above and never go below 0.
+- [ ] Recipe pages open at the main portions; the stepper still works.
 - [ ] Deleting a recipe that is planned is handled deliberately. Plan mode picks either refusing
       with a message that names where it's planned, or removing it from the plan, and says
       which.
 - [ ] Every query is family-scoped; another family's slots, groups and dishes are never
       visible or editable.
-- [ ] Unit tests for `portionsForDish`, including a group with and without a replacement, and
-      several groups.
+- [ ] Unit tests for `portionsForDish` (a group with and without a variation, several groups)
+      and `applyVariation` (swap, removal, addition, stale changes).
 - [ ] A db spec (`*.db.spec.ts`) for the camp service.
-- [ ] An e2e spec for: set up headcount, groups and slots → plan a dish with a replacement →
-      check the portions.
+- [ ] An e2e spec for: set up headcount, groups and slots → give a recipe a variation → plan it →
+      check the portions on the recipe page.
 - [ ] New messages in all four locales.
 
 ## Out of scope

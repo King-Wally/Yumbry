@@ -2,6 +2,7 @@
 import { relations, sql } from 'drizzle-orm';
 import {
 	boolean,
+	date,
 	index,
 	integer,
 	jsonb,
@@ -28,7 +29,9 @@ export const families = pgTable('families', {
 	id: serial('id').primaryKey(),
 	// Stored raw rather than hashed: the settings page re-displays the same invite link.
 	inviteToken: text('invite_token').notNull().unique(),
-	createdAt: createdAt()
+	createdAt: createdAt(),
+	// The camp's headcount; null until camp settings are saved.
+	headcount: integer('headcount')
 });
 
 export const recipes = pgTable(
@@ -197,11 +200,69 @@ export const recipeVersions = pgTable(
 	(t) => [index().on(t.recipeId, t.savedAt)]
 );
 
+// A diet group of the camp: its people eat a recipe's variation for the group where the recipe has
+// one, the main dish otherwise. Names are kept unique by the settings form, not by a constraint, so
+// a save that swaps two names can't collide halfway through.
+export const dietGroups = pgTable(
+	'diet_groups',
+	{
+		id: serial('id').primaryKey(),
+		familyId: integer('family_id')
+			.notNull()
+			.references(() => families.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		count: integer('count').notNull(),
+		sortOrder: integer('sort_order').notNull()
+	},
+	(t) => [index().on(t.familyId)]
+);
+
+// One dish in a meal slot on a camp day. recipe_id cascades only so a family's delete goes
+// through; the recipe page's delete action refuses a planned recipe first (plannedUses).
+export const plannedDishes = pgTable(
+	'planned_dishes',
+	{
+		id: serial('id').primaryKey(),
+		familyId: integer('family_id')
+			.notNull()
+			.references(() => families.id, { onDelete: 'cascade' }),
+		date: date('date', { mode: 'string' }).notNull(),
+		// One of MEAL_SLOTS (#lib/shared/camp/slots.ts).
+		slot: text('slot').notNull(),
+		recipeId: integer('recipe_id')
+			.notNull()
+			.references(() => recipes.id, { onDelete: 'cascade' }),
+		sortOrder: integer('sort_order').notNull()
+	},
+	(t) => [index().on(t.familyId, t.date), index().on(t.recipeId)]
+);
+
+// How a diet group's version of a recipe differs from the main dish: ingredient changes
+// (VariationChange[], #lib/shared/camp/variations.ts) and a note for the steps. Read and written
+// whole, hence jsonb. A group without a row eats the main dish.
+export const recipeVariations = pgTable(
+	'recipe_variations',
+	{
+		id: serial('id').primaryKey(),
+		recipeId: integer('recipe_id')
+			.notNull()
+			.references(() => recipes.id, { onDelete: 'cascade' }),
+		dietGroupId: integer('diet_group_id')
+			.notNull()
+			.references(() => dietGroups.id, { onDelete: 'cascade' }),
+		note: text('note'),
+		changes: jsonb('changes').notNull()
+	},
+	(t) => [unique().on(t.recipeId, t.dietGroupId), index().on(t.dietGroupId)]
+);
+
 export const familiesRelations = relations(families, ({ many }) => ({
 	members: many(users),
 	recipes: many(recipes),
 	tags: many(tags),
-	categories: many(categories)
+	categories: many(categories),
+	dietGroups: many(dietGroups),
+	plannedDishes: many(plannedDishes)
 }));
 
 export const usersRelations = relations(users, ({ one, many }) => ({
@@ -227,7 +288,8 @@ export const recipesRelations = relations(recipes, ({ one, many }) => ({
 	ingredients: many(ingredients),
 	instructions: many(instructions),
 	recipeTags: many(recipeTags),
-	versions: many(recipeVersions)
+	versions: many(recipeVersions),
+	variations: many(recipeVariations)
 }));
 
 export const ingredientsRelations = relations(ingredients, ({ one }) => ({
@@ -259,4 +321,21 @@ export const aiUsageRelations = relations(aiUsage, ({ one }) => ({
 
 export const recipeVersionsRelations = relations(recipeVersions, ({ one }) => ({
 	recipe: one(recipes, { fields: [recipeVersions.recipeId], references: [recipes.id] })
+}));
+
+export const dietGroupsRelations = relations(dietGroups, ({ one }) => ({
+	family: one(families, { fields: [dietGroups.familyId], references: [families.id] })
+}));
+
+export const plannedDishesRelations = relations(plannedDishes, ({ one }) => ({
+	family: one(families, { fields: [plannedDishes.familyId], references: [families.id] }),
+	recipe: one(recipes, { fields: [plannedDishes.recipeId], references: [recipes.id] })
+}));
+
+export const recipeVariationsRelations = relations(recipeVariations, ({ one }) => ({
+	recipe: one(recipes, { fields: [recipeVariations.recipeId], references: [recipes.id] }),
+	dietGroup: one(dietGroups, {
+		fields: [recipeVariations.dietGroupId],
+		references: [dietGroups.id]
+	})
 }));

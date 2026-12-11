@@ -1,7 +1,7 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { setFlash } from '#lib/server/http/flash.ts';
 import { recipeNotFound, requireRecipe } from '#lib/server/auth/guards.ts';
-import { parseRecipeId } from '#lib/server/recipes/recipe-id.ts';
+import { parseId } from '#lib/shared/id.ts';
 import { getVersion, listVersions, revertToVersion } from '#lib/server/recipes/versions.ts';
 import { getRecipe } from '#lib/server/recipes/recipes.ts';
 import { diffRecipes } from '#lib/shared/recipe/diff.ts';
@@ -18,7 +18,7 @@ export const load: PageServerLoad = async (event) => {
 	if (!recipe) recipeNotFound();
 
 	// `?version=` picks one; anything else (missing, malformed, not this recipe's) means the newest.
-	const picked = parseRecipeId(event.url.searchParams.get('version'));
+	const picked = parseId(event.url.searchParams.get('version'));
 	const selectedId = versions.find((v) => v.id === picked)?.id ?? versions[0]?.id ?? null;
 	const version = selectedId === null ? null : await getVersion(recipeId, selectedId, familyId);
 
@@ -34,7 +34,7 @@ export const load: PageServerLoad = async (event) => {
 export const actions: Actions = {
 	revert: async (event) => {
 		const { recipeId, familyId } = await requireRecipe(event, event.params.id);
-		const versionId = parseRecipeId((await event.request.formData()).get('version'));
+		const versionId = parseId((await event.request.formData()).get('version'));
 		if (versionId === null || !(await revertToVersion(recipeId, versionId, familyId))) {
 			return fail(404, { revertError: true });
 		}

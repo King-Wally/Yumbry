@@ -12,6 +12,8 @@
 		/** The form action to POST to on confirm (e.g. `?/delete`). The dialog closes once it succeeds. */
 		action: string;
 		danger?: boolean;
+		/** Why the action was refused, shown above the buttons. */
+		error?: string;
 	}
 
 	let {
@@ -20,7 +22,8 @@
 		description,
 		confirmLabel,
 		action,
-		danger = false
+		danger = false,
+		error
 	}: Props = $props();
 
 	let submitting = $state(false);
@@ -39,6 +42,9 @@
 			};
 		}}
 	>
+		{#if error}
+			<p role="alert" class="mb-4 text-sm text-red-600">{error}</p>
+		{/if}
 		<div class="flex justify-end gap-2">
 			<button
 				type="button"

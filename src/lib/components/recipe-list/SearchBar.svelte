@@ -20,6 +20,7 @@
 	/>
 	<input
 		type="search"
+		name="search"
 		bind:value
 		defaultValue={initial}
 		oninput={() => oninput?.()}

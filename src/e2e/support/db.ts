@@ -119,6 +119,16 @@ export class Db {
 		return Number(row.count);
 	}
 
+	/** Adds a camp diet group to the family, after any it already has. */
+	async insertDietGroup(familyId: number, name: string, count: number): Promise<number> {
+		const [row] = await this.sql<{ id: number }[]>`
+			INSERT INTO diet_groups (family_id, name, count, sort_order)
+			VALUES (${familyId}, ${name}, ${count},
+				(SELECT count(*) FROM diet_groups WHERE family_id = ${familyId}))
+			RETURNING id`;
+		return row.id;
+	}
+
 	/** Books AI spend against a user (or the shared pool, with `null`) for today. */
 	async addAiSpend(userId: string | null, costUsd: number): Promise<void> {
 		await this.sql`

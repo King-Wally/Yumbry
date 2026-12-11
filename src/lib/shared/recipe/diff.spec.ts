@@ -172,4 +172,29 @@ describe('diffRecipes', () => {
 		expect(diff.old.instructions).toHaveLength(2);
 		expect(diff.changeCount).toBe(1);
 	});
+
+	it('compares variations line by line, an old snapshot without them as none', () => {
+		const vegans = {
+			group_id: 5,
+			group: 'Vegans',
+			note: 'Use oil.',
+			changes: [
+				{ from: '2 eggs', to: '2 tbsp flax' },
+				{ from: 'salt', to: null }
+			]
+		};
+		const diff = diffRecipes(base, snapshot({ variations: [vegans] }));
+		expect(diff.old.variations).toEqual([]);
+		expect(diff.current.variations).toEqual([
+			[{ text: 'Vegans: 2 eggs → 2 tbsp flax', changed: true }],
+			[{ text: 'Vegans: − salt', changed: true }],
+			[{ text: 'Vegans: “Use oil.”', changed: true }]
+		]);
+		expect(diff.changeCount).toBe(3);
+
+		const added = { ...vegans, changes: [...vegans.changes, { from: null, to: 'pepper' }] };
+		const next = diffRecipes(snapshot({ variations: [vegans] }), snapshot({ variations: [added] }));
+		expect(next.current.variations[2]).toEqual([{ text: 'Vegans: + pepper', changed: true }]);
+		expect(next.changeCount).toBe(1);
+	});
 });

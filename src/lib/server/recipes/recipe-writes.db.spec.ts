@@ -212,7 +212,8 @@ describeDb('recipe write services', () => {
 			category: 'lunch',
 			tags: ['soup'],
 			ingredients: ['500 g tomatoes'],
-			instructions: [{ step_number: 1, text: 'Simmer.' }]
+			instructions: [{ step_number: 1, text: 'Simmer.' }],
+			variations: []
 		} satisfies RecipeSnapshot);
 
 		const after = await getRecipe(id, family);

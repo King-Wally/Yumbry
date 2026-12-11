@@ -18,6 +18,7 @@
 		"db:start": "docker compose up -d db",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "bun scripts/migrate.ts",
+		"db:revert": "bun scripts/revert.ts",
 		"db:studio": "drizzle-kit studio",
 		"e2e:build": "bun run build",
 		"e2e": "bun src/e2e/scripts/prepare.ts && bun --bun playwright test",

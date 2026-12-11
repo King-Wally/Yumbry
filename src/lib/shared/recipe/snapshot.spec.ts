@@ -51,6 +51,14 @@ const recipe: RecipeDetail = {
 	instructions: [
 		{ id: 21, recipe_id: 7, step_number: 2, text: 'Fry' },
 		{ id: 20, recipe_id: 7, step_number: 1, text: 'Mix' }
+	],
+	variations: [
+		{
+			diet_group_id: 5,
+			group_name: 'Vegans',
+			note: 'Use oil.',
+			changes: [{ from: '2 eggs', to: '2 tbsp flax' }]
+		}
 	]
 };
 
@@ -74,6 +82,14 @@ describe('toRecipeSnapshot', () => {
 			instructions: [
 				{ step_number: 1, text: 'Mix' },
 				{ step_number: 2, text: 'Fry' }
+			],
+			variations: [
+				{
+					group_id: 5,
+					group: 'Vegans',
+					note: 'Use oil.',
+					changes: [{ from: '2 eggs', to: '2 tbsp flax' }]
+				}
 			]
 		});
 	});
