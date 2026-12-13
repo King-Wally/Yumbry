@@ -26,6 +26,9 @@ much to make, and the week's menu at a glance.
   - dish titles as plain text; no add/remove controls, settings link or headcount warning
   - whatever tickets 04 and 05 add to the planner (prep reminders, crew) prints with it, with
     their controls hidden
+- **PDF**: with `GOTENBERG_URL` set, the button on both pages is a "Download PDF" link
+  (`/recipes/[id]/print.pdf`, `/planner/pdf`; see CLAUDE.md, "PDF export"), which also leaves out
+  the browser's date and URL header. Without it, the **print button** below applies.
 - **Print button** on both pages calls `window.print()` and is disabled until hydrated, per the
   hydration policy. The recipe printout also reads well on screen.
 - **Print styles** are the first in the app; keep them small. Use Tailwind `print:` variants,

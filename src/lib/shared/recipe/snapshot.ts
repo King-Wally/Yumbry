@@ -34,7 +34,6 @@ export interface RecipeSnapshot {
 export interface SnapshotVariation {
 	group_id: number;
 	group: string;
-	note: string | null;
 	changes: VariationChange[];
 }
 
@@ -69,10 +68,9 @@ export function toRecipeSnapshot(recipe: RecipeDetail): RecipeSnapshot {
 		instructions: [...recipe.instructions]
 			.sort((a, b) => a.step_number - b.step_number)
 			.map(({ step_number, text }) => ({ step_number, text })),
-		variations: recipe.variations.map(({ diet_group_id, group_name, note, changes }) => ({
+		variations: recipe.variations.map(({ diet_group_id, group_name, changes }) => ({
 			group_id: diet_group_id,
 			group: group_name,
-			note,
 			changes
 		}))
 	};

@@ -124,6 +124,11 @@ export const variables = defineEnvVars({
 		description: "The host the browser reaches the app's SSRF proxy at. Defaults to `127.0.0.1`.",
 		schema: optional
 	},
+	GOTENBERG_URL: {
+		description:
+			'Base URL of the Gotenberg sidecar that renders recipe and planner PDFs. Unset hides the PDF links.',
+		schema: optional
+	},
 	E2E_SAFE_FETCH_ALLOW: {
 		description:
 			'Test-only: `host:port` pairs URL import may fetch despite being private addresses.',

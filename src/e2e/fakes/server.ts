@@ -1,6 +1,7 @@
 // One local HTTP server standing in for every external service the app talks to:
 //   /openrouter/chat/completions, /gemini/chat/completions  — OpenAI-compatible LLM endpoints
 //   /resend/emails                                           — Resend's send-email endpoint
+//   /gotenberg/forms/chromium/convert/html                   — Gotenberg's HTML-to-PDF endpoint
 //   /sites/<file>                                            — recipe pages for URL import
 //   /sites/challenge/<file>                                  — the same, behind a JS bot challenge
 //   /__control/*                                             — lets specs script and inspect it
@@ -44,6 +45,8 @@ interface CapturedEmail {
 let queue: QueuedResponse[] = [];
 let requests: RecordedRequest[] = [];
 let emails: CapturedEmail[] = [];
+// The HTML pages the app posted to the Gotenberg fake, with the form fields that came along.
+let pdfs: { raw: string }[] = [];
 
 function defaultContent(backend: Backend): unknown {
 	if (backend === 'gemini') return DEFAULT_NUTRITION;
@@ -128,6 +131,13 @@ function handleEmail(raw: string, res: http.ServerResponse): void {
 	sendJson(res, 200, { id: `fake-email-${emails.length}` });
 }
 
+// Gotenberg's Chromium route: records the multipart form and answers a minimal PDF.
+function handlePdf(raw: string, res: http.ServerResponse): void {
+	pdfs.push({ raw });
+	res.writeHead(200, { 'content-type': 'application/pdf' });
+	res.end('%PDF-1.4\n1 0 obj<</Type/Catalog>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF\n');
+}
+
 // Stands in for a Cloudflare-style JS challenge: a 403 "Just a moment..." page whose script sets
 // a clearance cookie and reloads. Only a client that runs JavaScript ever sees the real page.
 const CLEARANCE_COOKIE = 'e2e_clearance=1';
@@ -194,10 +204,19 @@ async function handleControl(
 			emails.filter((email) => !to || email.to.includes(to))
 		);
 	}
+	if (route === 'pdfs') {
+		const contains = url.searchParams.get('contains') ?? '';
+		return sendJson(
+			res,
+			200,
+			pdfs.filter((pdf) => pdf.raw.includes(contains))
+		);
+	}
 	if (route === 'reset' && method === 'POST') {
 		queue = [];
 		requests = [];
 		emails = [];
+		pdfs = [];
 		return sendJson(res, 200, { ok: true });
 	}
 	sendJson(res, 404, { error: `unknown control route ${route}` });
@@ -215,6 +234,9 @@ const server = http.createServer(async (req, res) => {
 			return handleCompletion(backend, raw, res);
 		}
 		if (method === 'POST' && url.pathname === '/resend/emails') return handleEmail(raw, res);
+		if (method === 'POST' && url.pathname === '/gotenberg/forms/chromium/convert/html') {
+			return handlePdf(raw, res);
+		}
 		if (method === 'GET' && url.pathname.startsWith('/sites/challenge/')) {
 			return handleChallengeSite(url.pathname.slice('/sites/challenge/'.length), req, res);
 		}

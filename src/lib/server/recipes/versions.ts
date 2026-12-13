@@ -90,9 +90,9 @@ async function snapshotVariations(
 		.where(eq(dietGroups.familyId, familyId));
 	const ids = new Set(groups.map((g) => g.id));
 	const byName = new Map(groups.map((g) => [g.name.toLocaleLowerCase(), g.id]));
-	return (snapshot.variations ?? []).flatMap(({ group_id, group, note, changes }) => {
+	return (snapshot.variations ?? []).flatMap(({ group_id, group, changes }) => {
 		const dietGroupId = ids.has(group_id) ? group_id : byName.get(group.toLocaleLowerCase());
-		return dietGroupId === undefined ? [] : [{ dietGroupId, note, changes }];
+		return dietGroupId === undefined ? [] : [{ dietGroupId, changes }];
 	});
 }
 

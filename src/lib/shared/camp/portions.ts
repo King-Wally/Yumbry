@@ -1,10 +1,13 @@
 // How many portions each part of a planned dish must make. The recipe page, the shopping list and
 // the recipe printout all count through here, so they agree.
 
+import type { DietIconKey } from '#lib/shared/camp/icons.ts';
+
 export interface DietGroup {
 	id: number;
 	name: string;
 	count: number;
+	icon: DietIconKey;
 }
 
 export interface PlannedDishRecipe {

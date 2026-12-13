@@ -212,6 +212,8 @@ export const dietGroups = pgTable(
 			.references(() => families.id, { onDelete: 'cascade' }),
 		name: text('name').notNull(),
 		count: integer('count').notNull(),
+		// A key of DIET_ICONS (#lib/shared/camp/icons.ts).
+		icon: text('icon').notNull().default('leaf'),
 		sortOrder: integer('sort_order').notNull()
 	},
 	(t) => [index().on(t.familyId)]
@@ -238,7 +240,7 @@ export const plannedDishes = pgTable(
 );
 
 // How a diet group's version of a recipe differs from the main dish: ingredient changes
-// (VariationChange[], #lib/shared/camp/variations.ts) and a note for the steps. Read and written
+// (VariationChange[], #lib/shared/camp/variations.ts). Read and written
 // whole, hence jsonb. A group without a row eats the main dish.
 export const recipeVariations = pgTable(
 	'recipe_variations',
@@ -250,7 +252,6 @@ export const recipeVariations = pgTable(
 		dietGroupId: integer('diet_group_id')
 			.notNull()
 			.references(() => dietGroups.id, { onDelete: 'cascade' }),
-		note: text('note'),
 		changes: jsonb('changes').notNull()
 	},
 	(t) => [unique().on(t.recipeId, t.dietGroupId), index().on(t.dietGroupId)]

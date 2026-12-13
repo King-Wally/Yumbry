@@ -26,7 +26,7 @@ export const actions: Actions = {
 
 	save: async (event) => {
 		const { user, familyId } = requireUser(event);
-		const parsed = await parseRecipeForm(event.request);
+		const parsed = await parseRecipeForm(await event.request.formData());
 		if (!('input' in parsed)) return parsed;
 
 		const id = await createRecipe(parsed.input, { familyId, authorId: user.id });

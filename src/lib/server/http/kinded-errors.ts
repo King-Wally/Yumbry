@@ -6,6 +6,7 @@ import {
 	type AiProviderErrorKind
 } from '#lib/server/ai/errors.ts';
 import { FamilyError, type FamilyErrorKind } from '#lib/server/family/errors.ts';
+import { PdfError, type PdfErrorKind } from '#lib/server/pdf/errors.ts';
 import {
 	JsonLdImportError,
 	type JsonLdImportErrorKind
@@ -54,6 +55,12 @@ const FAMILY: Mapping<FamilyErrorKind> = {
 	nothing_to_leave: [409, m.family_error_nothing_to_leave]
 };
 
+const PDF: Mapping<PdfErrorKind> = {
+	not_configured: [503, m.pdf_error_not_configured],
+	unreachable: [503, m.pdf_error_unreachable],
+	render_failed: [500, m.pdf_error_render_failed]
+};
+
 export interface KindedError extends KindedErrorData {
 	status: number;
 }
@@ -80,6 +87,7 @@ export function kindedError(err: unknown): KindedError | null {
 	if (err instanceof UrlImportError) return mapped(URL_IMPORT, err.kind);
 	if (err instanceof JsonLdImportError) return mapped(JSON_LD_IMPORT, err.kind);
 	if (err instanceof FamilyError) return mapped(FAMILY, err.kind);
+	if (err instanceof PdfError) return mapped(PDF, err.kind);
 	return null;
 }
 

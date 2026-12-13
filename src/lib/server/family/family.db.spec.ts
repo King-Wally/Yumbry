@@ -24,7 +24,25 @@ vi.mock('#lib/server/db/index.ts', async () => {
 const { getFamily, joinFamily, leaveFamily } = await import('#lib/server/family/family.ts');
 const { addDish, getCampSettings, getPlan, saveCampSettings } =
 	await import('#lib/server/camp/camp.ts');
-const { getRecipe, saveVariations } = await import('#lib/server/recipes/recipes.ts');
+const { getRecipe, updateRecipe } = await import('#lib/server/recipes/recipes.ts');
+const { snapshotToRecipeBody } = await import('#lib/server/recipes/versions.ts');
+const { toRecipeSnapshot } = await import('#lib/shared/recipe/snapshot.ts');
+
+/** Saves only the variations: the recipe as it is, through updateRecipe. */
+async function saveVariations(
+	recipeId: number,
+	familyId: number,
+	variations: Parameters<typeof updateRecipe>[3]
+) {
+	const recipe = await getRecipe(recipeId, familyId);
+	if (!recipe) return false;
+	return updateRecipe(
+		recipeId,
+		snapshotToRecipeBody(toRecipeSnapshot(recipe)),
+		familyId,
+		variations
+	);
+}
 
 describeDb('getFamily', () => {
 	beforeAll(resetTestDatabase);
@@ -140,13 +158,13 @@ describeDb('joinFamily', () => {
 		});
 		await saveCampSettings(mine, {
 			headcount: 80,
-			groups: [{ id: null, name: 'Vegetarians', count: 6 }]
+			groups: [{ id: null, name: 'Vegetarians', count: 6, icon: 'leaf' }]
 		});
 		const [group] = (await getCampSettings(mine)).dietGroups;
 		await addDish(mine, '2027-08-13', 'dinner', lasagne);
 		const [dish] = await getPlan(mine);
 		const changes = [{ from: '1 kg beef', to: '1 kg lentils' }];
-		await saveVariations(lasagne, mine, [{ dietGroupId: group.id, note: null, changes }]);
+		await saveVariations(lasagne, mine, [{ dietGroupId: group.id, changes }]);
 
 		await joinFamily(me, await inviteTokenOf(target));
 
@@ -154,7 +172,7 @@ describeDb('joinFamily', () => {
 		const [moved] = await getPlan(target);
 		expect(moved).toMatchObject({ id: dish.id, recipeId: lasagne });
 		expect((await getRecipe(lasagne, target))?.variations).toEqual([
-			{ diet_group_id: group.id, group_name: 'Vegetarians', note: null, changes }
+			{ diet_group_id: group.id, group_name: 'Vegetarians', changes }
 		]);
 	});
 

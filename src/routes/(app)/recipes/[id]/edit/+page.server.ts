@@ -1,4 +1,5 @@
 import { fail, redirect } from '@sveltejs/kit';
+import { getCampSettings } from '#lib/server/camp/camp.ts';
 import { takeDraft } from '#lib/server/recipes/draft-handoff.ts';
 import { recipeNotFound, requireRecipe } from '#lib/server/auth/guards.ts';
 import { optimizeRecipePhoto, UnreadableImageError } from '#lib/server/uploads/image-prep.ts';
@@ -12,6 +13,12 @@ import {
 	saveRecipePhoto,
 	type PhotoError
 } from '#lib/server/uploads/storage.ts';
+import {
+	parseVariations,
+	variantRowsFromFormData,
+	variationsFromRows,
+	type VariantRow
+} from '#lib/shared/camp/variations.ts';
 import { formStateFromDraft } from '#lib/shared/recipe/form.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -20,15 +27,26 @@ export const load: PageServerLoad = async (event) => {
 	// A draft from "Improve with AI" (draft-handoff.ts) replaces the saved values for review, except
 	// the notes: the AI never writes those, so the saved ones carry over.
 	const pending = takeDraft(event.cookies, user.id, recipeId);
-	const [recipe, tags, categories] = await Promise.all([
+	const [recipe, tags, categories, camp] = await Promise.all([
 		getRecipe(recipeId, familyId),
 		listTags(familyId),
-		listCategories(familyId)
+		listCategories(familyId),
+		getCampSettings(familyId)
 	]);
 	// Null only if the recipe was deleted since requireRecipe looked.
 	if (!recipe) recipeNotFound();
+	// One row per change, in the diet groups' order.
+	const variants: VariantRow[] = camp.dietGroups.flatMap((group) =>
+		(recipe.variations.find((v) => v.diet_group_id === group.id)?.changes ?? []).map((c) => ({
+			group: String(group.id),
+			from: c.from ?? '',
+			to: c.to ?? ''
+		}))
+	);
 	return {
 		recipe,
+		dietGroups: camp.dietGroups.map(({ id, name }) => ({ id, name })),
+		variants,
 		tags,
 		categories,
 		draft: pending ? formStateFromDraft({ ...pending.draft, notes: recipe.notes }) : null,
@@ -41,10 +59,14 @@ export const actions: Actions = {
 
 	save: async (event) => {
 		const { recipeId, familyId } = await requireRecipe(event, event.params.id);
-		const parsed = await parseRecipeForm(event.request);
-		if (!('input' in parsed)) return parsed;
+		const data = await event.request.formData();
+		const rows = variantRowsFromFormData(data);
+		const parsed = await parseRecipeForm(data);
+		// The rows come back with a refusal, so the card keeps what was typed.
+		if (!('input' in parsed)) return fail(parsed.status, { ...parsed.data, variants: rows });
 
-		if (!(await updateRecipe(recipeId, parsed.input, familyId))) recipeNotFound();
+		const variations = parseVariations(variationsFromRows(rows));
+		if (!(await updateRecipe(recipeId, parsed.input, familyId, variations))) recipeNotFound();
 		redirect(303, `/recipes/${recipeId}`);
 	},
 

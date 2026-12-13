@@ -20,6 +20,8 @@
 		mode="edit"
 		initial={failedSave?.values ?? data.draft ?? formStateFromRecipe(data.recipe)}
 		errors={failedSave?.errors}
+		dietGroups={data.dietGroups}
+		variants={failedSave?.variants ?? data.variants}
 		tags={data.tags}
 		categories={data.categories}
 		backHref="/recipes/{data.recipe.id}"

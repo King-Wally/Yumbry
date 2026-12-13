@@ -90,6 +90,13 @@ export const photoImportLimiter = createRateLimiter({
 	message: m.error_too_many_imports
 });
 
+// Each PDF is a Chromium render in the sidecar.
+export const pdfLimiter = createRateLimiter({
+	windowMs: FIFTEEN_MINUTES,
+	limit: 30,
+	message: m.error_too_many_pdfs
+});
+
 // Invite tokens are guessable only by brute force; this keeps that out of reach.
 export const familyJoinLimiter = createRateLimiter({
 	windowMs: FIFTEEN_MINUTES,

@@ -1,4 +1,5 @@
 import * as z from 'zod';
+import { toDietIcon, type DietIconKey } from '#lib/shared/camp/icons.ts';
 import { parseId } from '#lib/shared/id.ts';
 
 // The rules behind the camp settings form. Every field stays a string, so a refused save re-renders
@@ -9,6 +10,7 @@ export interface CampSettingsFormGroup {
 	id: string;
 	name: string;
 	count: string;
+	icon: string;
 }
 
 export interface CampSettingsFormValues {
@@ -18,7 +20,7 @@ export interface CampSettingsFormValues {
 
 export interface CampSettingsInput {
 	headcount: number;
-	groups: { id: number | null; name: string; count: number }[];
+	groups: { id: number | null; name: string; count: number; icon: DietIconKey }[];
 }
 
 export type CampSettingsError =
@@ -33,12 +35,14 @@ export function campSettingsFromFormData(data: FormData): CampSettingsFormValues
 	const ids = all('group_id');
 	const names = all('group_name');
 	const counts = all('group_count');
+	const icons = all('group_icon');
 	return {
 		headcount: String(data.get('headcount') ?? ''),
 		groups: names.map((name, i) => ({
 			id: ids[i] ?? '',
 			name,
-			count: counts[i] ?? ''
+			count: counts[i] ?? '',
+			icon: icons[i] ?? ''
 		}))
 	};
 }
@@ -59,7 +63,8 @@ export function parseCampSettings(
 		groups.push({
 			id: parseId(row.id),
 			name,
-			count: count.data
+			count: count.data,
+			icon: toDietIcon(row.icon)
 		});
 	}
 

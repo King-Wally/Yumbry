@@ -15,6 +15,8 @@ interface AppOptions {
 	email: boolean;
 	/** Headless-browser fallback for URL import behind bot challenges. */
 	browser: boolean;
+	/** The Gotenberg sidecar for PDF export (the fakes server stands in for it). */
+	pdf?: boolean;
 	/** Leave the app's rate limits on (they are off everywhere else). */
 	rateLimits?: boolean;
 }
@@ -51,6 +53,8 @@ function appEnv(opts: AppOptions) {
 
 		BROWSER_CDP_URL: opts.browser ? env.browserCdpUrl : '',
 		BROWSER_PROXY_HOST: '127.0.0.1',
+
+		GOTENBERG_URL: opts.pdf ? `${env.fakesUrl}/gotenberg` : '',
 
 		E2E_SAFE_FETCH_ALLOW: `127.0.0.1:${env.fakesPort}`
 	};
@@ -120,7 +124,14 @@ export default defineConfig({
 			reuseExistingServer: false,
 			stdout: 'pipe'
 		},
-		appServer({ port: env.appPort, baseUrl: env.baseUrl, ai: true, email: true, browser: true }),
+		appServer({
+			port: env.appPort,
+			baseUrl: env.baseUrl,
+			ai: true,
+			email: true,
+			browser: true,
+			pdf: true
+		}),
 		appServer({
 			port: env.minimalPort,
 			baseUrl: env.minimalBaseUrl,

@@ -72,7 +72,6 @@ export interface RecipeDetail extends RecipeSummary {
 export interface RecipeVariation {
 	diet_group_id: number;
 	group_name: string;
-	note: string | null;
 	changes: VariationChange[];
 }
 

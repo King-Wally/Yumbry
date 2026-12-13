@@ -307,21 +307,23 @@ for a 25 MB photo plus the rest of the form.
 
 This branch cooks for one summer camp (2027-08-13 to 2027-08-20, `#lib/shared/camp/dates.ts`).
 `/camp/settings` holds the family's headcount (`families.headcount`, null until saved) and its
-diet groups (`diet_groups`: name, count). `/planner` shows the camp days × the five fixed meal
+diet groups (`diet_groups`: name, count, and an icon key from `#lib/shared/camp/icons.ts`). `/planner` shows the camp days × the five fixed meal
 slots (`#lib/shared/camp/slots.ts`; no table) and its dishes (`planned_dishes`) as links, in the
 order they were added, with no portions; `/planner/pick` adds one through the recipe list's search. Everyone eats the same dish: a recipe carries at most
-one **variation** per diet group (`recipe_variations`: ingredient changes as jsonb, plus a note),
-edited on `/recipes/[id]/variations`, and a group without one eats the main dish. A change points
+one **variation** per diet group (`recipe_variations`: ingredient changes as jsonb),
+edited in a card of the recipe edit form (`/recipes/[id]/edit`, one row per change, saved with the recipe by `updateRecipe`), and a group without one eats the main dish. A change points
 at a main line by its text (`applyVariation`, `#lib/shared/camp/variations.ts`); once that line
 is edited the change is stale, flagged in the UI, and its replacement line is still counted.
-Saving variations writes a recipe version (snapshots keep the group's id and name; a revert matches the id, then the name), a revert restores
+Saving the form writes a recipe version (snapshots keep the group's id and name; a revert matches the id, then the name), a revert restores
 them, and share links, export and share-import leave them out. Removing a group deletes its
 variations. Portions always come from `portionsForDish` (`#lib/shared/camp/portions.ts`): main
-= headcount − the groups with a variation. The recipe page opens at the main portions and
-switches to a group's version with `?variation=<groupId>`. Deleting a planned recipe is refused by
+= headcount − the groups with a variation. The recipe page opens at the headcount and lists each group's
+swaps under the main line they replace, with the group's icon (`VariantIngredients.svelte`), scaled
+with the same servings stepper: a swap to its group's share, the main line it swaps or leaves out
+to everyone else (`mainLineShares`, `#lib/shared/camp/parts.ts`). Deleting a planned recipe is refused by
 the recipe page's action (`plannedUses`); the foreign keys cascade only so that a family's delete
-goes through. The service is `#lib/server/camp/camp.ts`; variations are saved by
-`saveVariations` in `#lib/server/recipes/recipes.ts`.
+goes through. The service is `#lib/server/camp/camp.ts`; variation rows are read by
+`variantRowsFromFormData` (`#lib/shared/camp/variations.ts`).
 
 ### Public share links
 
@@ -415,6 +417,23 @@ Where it is used:
   (`GEMINI_API_KEY`), which hide the AI menu entries, "Improve with AI" and the Estimate button.
   Settings shows the remaining allowance (`#lib/shared/ai/budget-display.ts`).
 
+### PDF export
+
+The recipe page's "Print" menu entry (`PrintButton.svelte`) links straight to `/recipes/[id]/print.pdf` (the recipe page itself
+minus header, menu, photo and servings stepper, through its `print:` styles, rendered at `scale` 0.65 so
+the two-column layout applies), and the planner offers a "Download PDF" link (`PrintButton.svelte`) to
+`/planner/pdf` (landscape). Both are
+`+server.ts` downloads through `pdfDownload` (`#lib/server/pdf/response.ts`: `pdfLimiter`, then
+the render, errors shown as the app's error page). `renderPagePdf` (`#lib/server/pdf/render.ts`)
+fetches the app's own page with `event.fetch` (the caller's cookies, so the page's guards apply),
+`makeSelfContained` (`inline.ts`) inlines its stylesheets and drops scripts and links, and the HTML
+is posted to Gotenberg (`GOTENBERG_URL`, the compose `pdf` sidecar: Chromium with JavaScript off on
+an `internal` network) with `emulatedMediaType=print`, backgrounds on and no header or footer. The
+page's `print:` styles are the PDF's styles; the sidecar never sees the app or a session. Unset
+`GOTENBERG_URL` (root layout `pdfConfigured`) and the button falls back to `window.print()`. `vite
+dev` inlines CSS through JS, so dev PDFs come out unstyled; use a production build to check them.
+A `PdfError` maps through `kinded-errors.ts` (503 unreachable/not configured, 500 render failed).
+
 ### Email
 
 `#lib/server/auth/email.ts`: password-reset emails through the `resend` SDK, configured only when both
@@ -491,7 +510,7 @@ defaults: `NODE_ENV=production`, `PORT=3000`, `BODY_SIZE_LIMIT=30M`, `UPLOADS_DI
 `ADDRESS_HEADER=x-forwarded-for` and `XFF_DEPTH=1` (the client IP behind the Cloudflare Tunnel).
 `HEALTHCHECK` fetches `/api/health` with bun.
 
-`docker-compose.yml` runs `app`, `db` (Postgres 18) and `browser` (CloakBrowser), with the
+`docker-compose.yml` runs `app`, `db` (Postgres 18), `browser` (CloakBrowser) and `pdf` (Gotenberg), with the
 `db_data` and `uploads_data` volumes. `db_data` mounts at `/var/lib/postgresql`, not `.../data`:
 Postgres 18+'s image keeps its data in a per-major-version subdirectory there. The app's `DATABASE_URL` is built from `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB`,
 so the password must be URL-safe; `.env`'s own `DATABASE_URL` is for `vite dev` on the host. Compose

@@ -5,6 +5,7 @@ import { and, asc, eq, max, notInArray } from 'drizzle-orm';
 import { db } from '#lib/server/db/index.ts';
 import { dietGroups, families, plannedDishes } from '#lib/server/db/schema.ts';
 import { recipeBelongsToFamily } from '#lib/server/recipes/recipes.ts';
+import { toDietIcon } from '#lib/shared/camp/icons.ts';
 import { isCampDay } from '#lib/shared/camp/dates.ts';
 import type { DietGroup } from '#lib/shared/camp/portions.ts';
 import type { CampSettingsInput } from '#lib/shared/camp/settings.ts';
@@ -31,13 +32,17 @@ export async function getCampSettings(familyId: number): Promise<CampSettings> {
 			.select({
 				id: dietGroups.id,
 				name: dietGroups.name,
-				count: dietGroups.count
+				count: dietGroups.count,
+				icon: dietGroups.icon
 			})
 			.from(dietGroups)
 			.where(eq(dietGroups.familyId, familyId))
 			.orderBy(asc(dietGroups.sortOrder), asc(dietGroups.id))
 	]);
-	return { headcount: family[0]?.headcount ?? null, dietGroups: groups };
+	return {
+		headcount: family[0]?.headcount ?? null,
+		dietGroups: groups.map((group) => ({ ...group, icon: toDietIcon(group.icon) }))
+	};
 }
 
 /** Replaces the headcount and the diet groups. A group left out is deleted with its replacements. */
@@ -56,7 +61,7 @@ export async function saveCampSettings(familyId: number, input: CampSettingsInpu
 			);
 
 		for (const [sortOrder, group] of input.groups.entries()) {
-			const values = { name: group.name, count: group.count, sortOrder };
+			const values = { name: group.name, count: group.count, icon: group.icon, sortOrder };
 			if (group.id !== null) {
 				// Filtered by family, so a forged id touches nothing.
 				await tx

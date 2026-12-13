@@ -1,6 +1,6 @@
-// A recipe's variation for a diet group: changes to its ingredient lines, plus a note for the
-// steps. A change points at a main line by its text, so editing that line in the recipe leaves the
-// change stale until someone fixes it.
+// A recipe's variation for a diet group: changes to its ingredient lines. A change points at a main
+// line by its text, so editing that line in the recipe leaves the change stale until someone fixes
+// it.
 
 export interface VariationChange {
 	/** The main line it swaps or removes; null for a line it adds. */
@@ -12,23 +12,25 @@ export interface VariationChange {
 export interface VariationLine {
 	text: string;
 	kind: 'main' | 'swapped' | 'added';
-	/** The main line a swapped line stands in for. */
+	/** The main line a swapped line stands in for, and its index among the main lines. */
 	replaces?: string;
+	mainIndex?: number;
 }
 
 /**
  * The group's ingredient lines: the main lines with the swaps made in place and the removals left
- * out, then the added lines. A change whose `from` matches no line is stale: its `to`, if any, is
+ * out (their indexes are in `removed`), then the added lines. A change whose `from` matches no line is stale: its `to`, if any, is
  * still added, so a vegetarian never gets the meat counted for them.
  */
 export function applyVariation(
 	mainLines: readonly string[],
 	changes: readonly VariationChange[]
-): { lines: VariationLine[]; stale: VariationChange[] } {
+): { lines: VariationLine[]; stale: VariationChange[]; removed: number[] } {
 	const lines: (VariationLine | null)[] = mainLines.map((text) => ({ text, kind: 'main' }));
 	const used = mainLines.map(() => false);
 	const added: VariationLine[] = [];
 	const stale: VariationChange[] = [];
+	const removed: number[] = [];
 	for (const change of changes) {
 		if (change.from !== null) {
 			const from = change.from.trim();
@@ -36,50 +38,64 @@ export function applyVariation(
 			const index = mainLines.findIndex((line, i) => !used[i] && line.trim() === from);
 			if (index !== -1) {
 				used[index] = true;
+				if (change.to === null) removed.push(index);
 				lines[index] =
 					change.to === null
 						? null
-						: { text: change.to, kind: 'swapped', replaces: mainLines[index] };
+						: { text: change.to, kind: 'swapped', replaces: mainLines[index], mainIndex: index };
 				continue;
 			}
 			stale.push(change);
 		}
 		if (change.to !== null) added.push({ text: change.to, kind: 'added' });
 	}
-	return { lines: [...lines.filter((line) => line !== null), ...added], stale };
+	return { lines: [...lines.filter((line) => line !== null), ...added], stale, removed };
 }
 
 export interface VariationInput {
 	dietGroupId: number;
-	note: string | null;
 	changes: VariationChange[];
 }
 
-/** One diet group's block of the variations form, every field kept as typed. */
+/** One diet group's changes, every field kept as typed. */
 export interface VariationFormGroup {
 	groupId: string;
-	note: string;
 	changes: { from: string; to: string }[];
 }
 
-const MAX_LINE = 500;
-const MAX_NOTE = 5000;
-
-/** Reads the form: a hidden `group` per block, then `from_<id>`, `to_<id>` and `note_<id>`. */
-export function variationsFromFormData(data: FormData): VariationFormGroup[] {
-	const all = (key: string) => data.getAll(key).map((value) => String(value));
-	return all('group').map((groupId) => {
-		const froms = all(`from_${groupId}`);
-		const tos = all(`to_${groupId}`);
-		return {
-			groupId,
-			note: String(data.get(`note_${groupId}`) ?? ''),
-			changes: froms.map((from, i) => ({ from, to: tos[i] ?? '' }))
-		};
-	});
+/** One row of the recipe form's variants card, every field kept as typed. */
+export interface VariantRow {
+	group: string;
+	from: string;
+	to: string;
 }
 
-/** What to save: blank rows dropped, a group with no changes and no note left without a variation. */
+const MAX_LINE = 500;
+
+/** Reads the form's rows: parallel `variation_group`, `variation_from` and `variation_to` fields. */
+export function variantRowsFromFormData(data: FormData): VariantRow[] {
+	const all = (key: string) => data.getAll(key).map((value) => String(value));
+	const froms = all('variation_from');
+	const tos = all('variation_to');
+	return all('variation_group').map((group, i) => ({
+		group,
+		from: froms[i] ?? '',
+		to: tos[i] ?? ''
+	}));
+}
+
+/** Rows grouped by diet group, keeping row order within a group. */
+export function variationsFromRows(rows: readonly VariantRow[]): VariationFormGroup[] {
+	const groups = new Map<string, VariationFormGroup>();
+	for (const { group, from, to } of rows) {
+		const entry = groups.get(group) ?? { groupId: group, changes: [] };
+		entry.changes.push({ from, to });
+		groups.set(group, entry);
+	}
+	return [...groups.values()];
+}
+
+/** What to save: blank rows dropped, a group with no changes left without a variation. */
 export function parseVariations(groups: readonly VariationFormGroup[]): VariationInput[] {
 	const input: VariationInput[] = [];
 	for (const group of groups) {
@@ -89,8 +105,7 @@ export function parseVariations(groups: readonly VariationFormGroup[]): Variatio
 			const change = { from: text(from, MAX_LINE), to: text(to, MAX_LINE) };
 			return change.from === null && change.to === null ? [] : [change];
 		});
-		const note = text(group.note, MAX_NOTE);
-		if (changes.length > 0 || note !== null) input.push({ dietGroupId, note, changes });
+		if (changes.length > 0) input.push({ dietGroupId, changes });
 	}
 	return input;
 }

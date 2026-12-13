@@ -11,6 +11,31 @@ body {
 	@apply text-stone-800 antialiased;
 }
 
+/* The `lg` layout, and always on paper: the planner keeps its grid at any paper width. */
+@custom-variant wide {
+	@media (width >= 64rem) {
+		@slot;
+	}
+	@media print {
+		@slot;
+	}
+}
+
+/* Print: the app's own look, flat. The PDF export prints backgrounds; a browser's print dialog may
+   not, so nothing relies on a fill for legibility. Unlayered, so it beats the utilities. The planner
+   asks for landscape (`[page:planner]`). */
+@media print {
+	*,
+	::before,
+	::after {
+		box-shadow: none;
+	}
+}
+
+@page planner {
+	size: landscape;
+}
+
 /* Dialog.svelte: bits-ui keeps the overlay and content mounted until their closing animation ends.
    The content animates the individual `scale` property so it composes with the centring translate. */
 @keyframes dialog-fade-in {

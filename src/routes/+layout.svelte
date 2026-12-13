@@ -48,7 +48,7 @@
 </script>
 
 <div
-	class="flex flex-col bg-cream {fullScreen ? 'h-dvh' : 'min-h-screen'}"
+	class="flex flex-col bg-cream print:bg-white {fullScreen ? 'h-dvh' : 'min-h-screen'}"
 	inert={serverStatus.current === 'down'}
 >
 	{#if fullScreen}
@@ -61,7 +61,9 @@
 		<!-- Messages are read once per render, so a language switch (settings) re-renders the whole
 		     shell. See #lib/client/locale.ts. -->
 		{#key data.locale}
-			<header class="sticky top-0 z-10 border-b border-stone-200 bg-white/90 backdrop-blur">
+			<header
+				class="sticky top-0 z-10 border-b border-stone-200 bg-white/90 backdrop-blur print:hidden"
+			>
 				<div class="mx-auto flex max-w-7xl items-center justify-between px-4 py-4 sm:px-6">
 					<a
 						href="/"
@@ -138,12 +140,12 @@
 				</div>
 			</header>
 
-			<main class="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
+			<main class="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 print:max-w-none print:p-0">
 				{@render children()}
 			</main>
 		{/key}
 
-		<footer class="mx-auto max-w-7xl px-6 py-4 text-center text-xs text-stone-400">
+		<footer class="mx-auto max-w-7xl px-6 py-4 text-center text-xs text-stone-400 print:hidden">
 			v{version}
 		</footer>
 	{/if}

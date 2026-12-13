@@ -129,6 +129,30 @@ export class Db {
 		return row.id;
 	}
 
+	async setHeadcount(familyId: number, headcount: number): Promise<void> {
+		await this.sql`UPDATE families SET headcount = ${headcount} WHERE id = ${familyId}`;
+	}
+
+	/** Gives a recipe a diet group's variation: `from` a main line's text, `to` what is eaten. */
+	async insertVariation(
+		recipeId: number,
+		dietGroupId: number,
+		changes: { from: string | null; to: string | null }[]
+	): Promise<void> {
+		await this.sql`
+			INSERT INTO recipe_variations (recipe_id, diet_group_id, changes)
+			VALUES (${recipeId}, ${dietGroupId}, ${this.sql.json(changes)})`;
+	}
+
+	/** Plans a recipe in a camp day's meal slot, after any dish already there. */
+	async planDish(familyId: number, recipeId: number, date: string, slot: string): Promise<void> {
+		await this.sql`
+			INSERT INTO planned_dishes (family_id, date, slot, recipe_id, sort_order)
+			VALUES (${familyId}, ${date}, ${slot}, ${recipeId},
+				(SELECT count(*) FROM planned_dishes
+				 WHERE family_id = ${familyId} AND date = ${date} AND slot = ${slot}))`;
+	}
+
 	/** Books AI spend against a user (or the shared pool, with `null`) for today. */
 	async addAiSpend(userId: string | null, costUsd: number): Promise<void> {
 		await this.sql`

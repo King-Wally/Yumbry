@@ -8,6 +8,7 @@
 	import CardHeader from '#lib/components/ui/CardHeader.svelte';
 	import PageHeader from '#lib/components/ui/PageHeader.svelte';
 	import ReorderableListEditor from '#lib/components/ui/ReorderableListEditor.svelte';
+	import { DEFAULT_DIET_ICON, DIET_ICONS, type DietIconKey } from '#lib/shared/camp/icons.ts';
 	import type { CampSettingsFormValues } from '#lib/shared/camp/settings.ts';
 	import type { PageProps } from './$types';
 
@@ -15,6 +16,17 @@
 
 	const input =
 		'min-h-11 rounded-md border border-stone-300 px-3 py-2 text-base focus:border-clay focus:outline-none';
+
+	const iconLabels: Record<DietIconKey, () => string> = {
+		leaf: m.camp_icon_leaf,
+		vegan: m.camp_icon_vegan,
+		'wheat-off': m.camp_icon_wheat_off,
+		'milk-off': m.camp_icon_milk_off,
+		'egg-off': m.camp_icon_egg_off,
+		'nut-off': m.camp_icon_nut_off,
+		'fish-off': m.camp_icon_fish_off,
+		flame: m.camp_icon_flame
+	};
 
 	let nextKey = 0;
 	const keyed = <T extends object>(item: T) => ({ ...item, key: nextKey++ });
@@ -25,7 +37,8 @@
 			groups: data.settings.dietGroups.map((group) => ({
 				id: String(group.id),
 				name: group.name,
-				count: String(group.count)
+				count: String(group.count),
+				icon: group.icon
 			}))
 		};
 	}
@@ -93,7 +106,7 @@
 				addLabel={m.camp_settings_groups_add()}
 				dragHandleLabel={m.camp_settings_groups_drag_handle()}
 				removeLabel={(i) => m.camp_settings_groups_remove({ number: i + 1 })}
-				createItem={() => keyed({ id: '', name: '', count: '' })}
+				createItem={() => keyed({ id: '', name: '', count: '', icon: DEFAULT_DIET_ICON })}
 			>
 				{#snippet row(group, index)}
 					<div class="flex flex-1 flex-wrap gap-2">
@@ -107,6 +120,16 @@
 							placeholder={m.camp_settings_group_name_placeholder()}
 							class="{input} min-w-0 flex-1 basis-40"
 						/>
+						<select
+							name="group_icon"
+							bind:value={group.icon}
+							aria-label={m.camp_settings_group_icon({ number: index + 1 })}
+							class={input}
+						>
+							{#each DIET_ICONS as key (key)}
+								<option value={key} selected={key === group.icon}>{iconLabels[key]()}</option>
+							{/each}
+						</select>
 						<input
 							type="text"
 							inputmode="numeric"

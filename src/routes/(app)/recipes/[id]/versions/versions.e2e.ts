@@ -107,19 +107,19 @@ test.describe('recipe version history', () => {
 		expect(await db.recipeVersionCount(id)).toBe(1);
 	});
 
-	test('saving variations is a version, compared and reverted like any edit', async ({
+	test('saving variants with the recipe is a version, compared and reverted like any edit', async ({
 		page,
 		user,
 		db
 	}) => {
 		const id = await db.insertRecipe(user.familyId, user.id, RECIPE);
 		await db.insertDietGroup(user.familyId, 'Vegans', 3);
-		await page.goto(`/recipes/${id}/variations`);
+		await page.goto(`/recipes/${id}/edit`);
 		await page.getByRole('button', { name: 'Add change' }).click();
-		await page.getByLabel('Vegans: ingredient 1 to change').selectOption('500 g tomatoes');
-		await page.getByLabel('Vegans: replacement 1').fill('500 g peppers');
-		await page.getByRole('button', { name: 'Save variations' }).click();
-		await expect(page.getByText('Variations saved.')).toBeVisible();
+		await page.getByLabel('Change 1: ingredient to replace').selectOption('500 g tomatoes');
+		await page.getByLabel('Change 1: replacement').fill('500 g peppers');
+		await page.getByRole('button', { name: 'Save recipe' }).click();
+		await expect(page).toHaveURL(`/recipes/${id}`);
 		expect(await db.recipeVersionCount(id)).toBe(1);
 
 		await openHistory(page, id);

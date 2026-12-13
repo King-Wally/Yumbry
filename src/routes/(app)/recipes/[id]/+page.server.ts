@@ -6,10 +6,8 @@ import { getCampSettings, plannedUses } from '#lib/server/camp/camp.ts';
 import { disableShare, enableShare, shareUrl } from '#lib/server/recipes/share.ts';
 import { deleteRecipe, getRecipe } from '#lib/server/recipes/recipes.ts';
 import { formatCampDay } from '#lib/shared/camp/dates.ts';
-import { portionsForDish } from '#lib/shared/camp/portions.ts';
+import { recipeVariants } from '#lib/shared/camp/parts.ts';
 import { slotLabel } from '#lib/shared/camp/slots.ts';
-import { applyVariation } from '#lib/shared/camp/variations.ts';
-import { parseIngredientLine } from '#lib/shared/recipe/ingredient-parser.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async (event) => {
@@ -21,71 +19,13 @@ export const load: PageServerLoad = async (event) => {
 	]);
 	if (!recipe) recipeNotFound();
 
-	// The camp's servings: the main dish for everyone without a variation, each variation for its
-	// group. Null while no headcount is set.
-	const portions =
-		camp.headcount === null
-			? null
-			: portionsForDish(
-					{ recipeId, variationGroupIds: recipe.variations.map((v) => v.diet_group_id) },
-					camp.headcount,
-					camp.dietGroups
-				);
-	const servingsFor = (groupId: number | null) =>
-		portions?.find((p) => p.dietGroupId === groupId)?.servings ?? null;
-	// The switcher's choices: the main dish, then each group with a variation.
-	const choices =
-		recipe.variations.length === 0
-			? []
-			: [
-					{ groupId: null, name: null, servings: servingsFor(null) },
-					...recipe.variations.map((v) => ({
-						groupId: v.diet_group_id,
-						name: v.group_name,
-						servings: servingsFor(v.diet_group_id)
-					}))
-				];
-
-	const selected = recipe.variations.find(
-		(v) => String(v.diet_group_id) === event.url.searchParams.get('variation')
-	);
-	if (!selected) {
-		return {
-			recipe,
-			shareUrl: shareLink(recipe.share_token),
-			choices,
-			initialServings: servingsFor(null),
-			variation: null
-		};
-	}
-
-	// The group's version: its own ingredient lines, parsed like a saved recipe's.
-	const applied = applyVariation(
-		recipe.ingredients.map((i) => i.raw_text),
-		selected.changes
-	);
-	const ingredients = applied.lines.map((line, index) => {
-		const parsed = parseIngredientLine(line.text);
-		return {
-			...parsed,
-			amount: parsed.amount === null ? null : String(parsed.amount),
-			id: index,
-			recipe_id: recipeId,
-			sort_order: index
-		};
-	});
 	return {
-		recipe: { ...recipe, ingredients },
+		recipe,
 		shareUrl: shareLink(recipe.share_token),
-		choices,
-		initialServings: servingsFor(selected.diet_group_id),
-		variation: {
-			groupId: selected.diet_group_id,
-			name: selected.group_name,
-			note: selected.note,
-			lines: applied.lines,
-			stale: applied.stale
-		}
+		// The whole camp: the swaps are listed inline, so one list serves everyone.
+		initialServings: camp.headcount,
+		// Each diet group's swaps, shown under the main lines they replace.
+		variants: recipeVariants(recipe, camp.headcount, camp.dietGroups)
 	};
 
 	function shareLink(token: string | null) {

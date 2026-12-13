@@ -7,6 +7,9 @@
 		NotebookPen,
 		ReceiptText,
 		Carrot,
+		Salad,
+		TriangleAlert,
+		X,
 		Tags
 	} from '@lucide/svelte';
 	import { deserialize, enhance } from '$app/forms';
@@ -23,6 +26,7 @@
 	import { hydrated } from '#lib/client/hydrated.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import Button from '#lib/components/ui/Button.svelte';
+	import type { VariantRow } from '#lib/shared/camp/variations.ts';
 	import { toNullableNumber } from '#lib/shared/recipe/numeric.ts';
 	import type { AiNutritionEstimate } from '#lib/shared/ai/nutrition.ts';
 	import {
@@ -45,9 +49,24 @@
 		photo?: Snippet;
 		/** A note shown under the heading, e.g. that a draft is being reviewed. */
 		notice?: string;
+		/** The family's diet groups; the variants card shows only when given (edit mode). */
+		dietGroups?: Named[];
+		/** The saved variants, one row per change. */
+		variants?: VariantRow[];
 	}
 
-	let { mode, initial, tags, categories, errors, backHref, photo, notice }: Props = $props();
+	let {
+		mode,
+		initial,
+		tags,
+		categories,
+		errors,
+		backHref,
+		photo,
+		notice,
+		dietGroups,
+		variants
+	}: Props = $props();
 
 	type NumberField =
 		| 'prep_time_minutes'
@@ -71,6 +90,15 @@
 		ingredients: start.ingredients.map((text) => keyed({ text })),
 		instructions: start.instructions.map((step) => keyed(step))
 	});
+
+	// Variant rows are never reordered, so their keys only keep the DOM rows apart.
+	let rows = $state((untrack(() => variants) ?? []).map((row) => keyed(row)));
+	const mainLines = $derived(
+		fields.ingredients.map((item) => item.text.trim()).filter((text) => text !== '')
+	);
+	const isStale = (from: string) => from.trim() !== '' && !mainLines.includes(from.trim());
+	const variantInput =
+		'min-h-11 min-w-0 rounded-md border border-stone-300 px-3 py-2 text-base focus:border-clay focus:outline-none sm:flex-1';
 
 	let saving = $state(false);
 	let formEl = $state<HTMLFormElement>();
@@ -368,6 +396,101 @@
 				</ReorderableListEditor>
 				{@render fieldError('ingredients')}
 			</Card>
+
+			{#if dietGroups}
+				<Card>
+					<CardHeader
+						title={m.recipe_form_variants_title()}
+						description={m.recipe_form_variants_description()}
+					>
+						{#snippet icon()}<Salad size={20} strokeWidth={2} />{/snippet}
+					</CardHeader>
+					{#if dietGroups.length === 0}
+						<p
+							class="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900"
+						>
+							{m.recipe_variations_no_groups()}
+							<a href="/camp/settings" class="font-medium underline">{m.camp_settings_title()}</a>
+						</p>
+					{:else}
+						<div class="flex flex-col gap-4">
+							{#each rows as row, index (row.key)}
+								<!-- A divider between rows on mobile, where each row is a stack of three fields. -->
+								<div
+									class="flex flex-col gap-2 border-b border-stone-200 pb-4 last:border-b-0 last:pb-0 sm:border-b-0 sm:pb-0"
+								>
+									<div class="flex items-start gap-2">
+										<div class="flex min-w-0 flex-1 flex-col gap-2 sm:flex-row sm:items-center">
+											<select
+												name="variation_group"
+												bind:value={row.group}
+												aria-label={m.recipe_form_variants_diet({ number: index + 1 })}
+												class="{variantInput} bg-white"
+											>
+												{#each dietGroups as group (group.id)}
+													<option value={String(group.id)}>{group.name}</option>
+												{/each}
+											</select>
+											<select
+												name="variation_from"
+												bind:value={row.from}
+												aria-label={m.recipe_form_variants_from({ number: index + 1 })}
+												class="{variantInput} bg-white"
+											>
+												<option value="">{m.recipe_variations_from_none()}</option>
+												{#each mainLines as line, i (i)}
+													<option value={line}>{line}</option>
+												{/each}
+												{#if isStale(row.from)}
+													<option value={row.from}>
+														{m.recipe_variations_from_stale({ line: row.from })}
+													</option>
+												{/if}
+											</select>
+											<span aria-hidden="true" class="hidden text-stone-400 sm:inline">→</span>
+											<input
+												type="text"
+												name="variation_to"
+												bind:value={row.to}
+												defaultValue={untrack(() => row.to)}
+												aria-label={m.recipe_form_variants_to({ number: index + 1 })}
+												placeholder={m.recipe_variations_to_placeholder()}
+												class={variantInput}
+											/>
+										</div>
+										<button
+											type="button"
+											onclick={() => rows.splice(index, 1)}
+											disabled={!hydrated.current}
+											aria-label={m.recipe_form_variants_remove({ number: index + 1 })}
+											class="inline-flex h-11 w-7 shrink-0 items-center justify-center rounded-md text-stone-400 transition-colors duration-200 hover:bg-red-50 hover:text-red-600 focus-visible:ring-2 focus-visible:ring-clay focus-visible:outline-none"
+										>
+											<X size={18} />
+										</button>
+									</div>
+									{#if isStale(row.from)}
+										<p class="flex items-center gap-2 text-sm text-amber-900">
+											<TriangleAlert class="size-4 shrink-0" aria-hidden="true" />
+											{m.recipe_variation_stale_description()}
+										</p>
+									{/if}
+								</div>
+							{/each}
+						</div>
+						<div class="mt-4 flex justify-end">
+							<button
+								type="button"
+								onclick={() =>
+									rows.push(keyed({ group: String(dietGroups[0].id), from: '', to: '' }))}
+								disabled={!hydrated.current}
+								class="inline-flex min-h-11 items-center rounded-md border border-dashed border-stone-300 px-4 text-sm text-stone-500 transition-colors duration-200 hover:border-clay hover:text-clay"
+							>
+								{m.recipe_variations_add()}
+							</button>
+						</div>
+					{/if}
+				</Card>
+			{/if}
 
 			<Card>
 				<CardHeader

@@ -2,7 +2,7 @@
 // configured. Every AI and email entry point must disappear rather than offer something that can
 // only fail.
 import { type Page } from '@playwright/test';
-import { chooseAddRecipe, openAddRecipeMenu } from './support/app.ts';
+import { chooseAddRecipe, openAddRecipeMenu, recipeAction } from './support/app.ts';
 import { env } from './support/env.ts';
 import { expect, test } from './support/fixtures.ts';
 
@@ -80,5 +80,23 @@ test.describe('an install without AI or email', () => {
 		await expect(page.getByText(/bot protection/i)).toBeVisible();
 		await expect(page).toHaveURL('/import/url');
 		expect(await db.recipeTitles(user.familyId)).toEqual([]);
+	});
+
+	test('the printouts open the browser print dialog instead of offering a PDF', async ({
+		page,
+		user,
+		db
+	}) => {
+		const recipeId = await db.insertRecipe(user.familyId, user.id, { title: 'Minimal Print' });
+		await page.goto(`/recipes/${recipeId}`);
+		await expect(await recipeAction(page, 'Print')).toBeEnabled();
+		await expect(page.getByRole('link', { name: 'Download PDF' })).toHaveCount(0);
+
+		await page.goto('/planner');
+		await expect(page.getByRole('button', { name: 'Print' })).toBeEnabled();
+		await expect(page.getByRole('link', { name: 'Download PDF' })).toHaveCount(0);
+
+		const pdf = await page.request.get(`/recipes/${recipeId}/print.pdf`);
+		expect(pdf.status()).toBe(503);
 	});
 });

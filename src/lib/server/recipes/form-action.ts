@@ -18,9 +18,9 @@ interface RecipeFormFailure {
 
 /** Reads a submitted recipe form into what the services save, or the 400 to answer with. */
 export async function parseRecipeForm(
-	request: Request
+	data: FormData
 ): Promise<{ input: RecipeBody } | ActionFailure<RecipeFormFailure>> {
-	const values = formStateFromFormData(await request.formData());
+	const values = formStateFromFormData(data);
 	const result = RecipeBodySchema.safeParse(recipeInputFromForm(values));
 	if (!result.success) {
 		return fail(400, { values, errors: z.flattenError(result.error).fieldErrors });

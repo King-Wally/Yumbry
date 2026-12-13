@@ -27,11 +27,14 @@ services:
       # sidecar, which always starts with the stack. Set it to an empty string in .env to turn off.
       BROWSER_CDP_URL: ${BROWSER_CDP_URL-http://browser:9222}
       BROWSER_PROXY_HOST: app
+      # PDF export through the `pdf` sidecar. Set it to an empty string in .env to turn off.
+      GOTENBERG_URL: ${GOTENBERG_URL-http://pdf:3000}
     volumes:
       - uploads_data:/app/uploads
     networks:
       - default
       - browser
+      - pdf
     depends_on:
       db:
         condition: service_healthy
@@ -93,9 +96,43 @@ services:
       start_period: 15s
     restart: unless-stopped
 
+  # Gotenberg (headless Chromium behind an HTTP API) renders the recipe and planner PDFs: the app
+  # posts it a self-contained HTML page, JavaScript is off, and the `pdf` network is internal, so
+  # the sidecar can neither fetch anything nor reach Postgres. (An internal network can't publish
+  # ports either: for `vite dev`, run `docker run -p 3001:3000 gotenberg/gotenberg:9` and set
+  # GOTENBERG_URL=http://localhost:3001.)
+  pdf:
+    image: gotenberg/gotenberg:9
+    command:
+      - gotenberg
+      - --chromium-disable-javascript=true
+      - --api-timeout=30s
+    mem_limit: 1g
+    networks:
+      - pdf
+    healthcheck:
+      test:
+        [
+          'CMD',
+          'curl',
+          '-fsS',
+          '--max-time',
+          '5',
+          '-o',
+          '/dev/null',
+          'http://127.0.0.1:3000/health'
+        ]
+      interval: 30s
+      timeout: 6s
+      retries: 3
+      start_period: 15s
+    restart: unless-stopped
+
 networks:
   default:
   browser:
+    internal: true
+  pdf:
     internal: true
 
 volumes:

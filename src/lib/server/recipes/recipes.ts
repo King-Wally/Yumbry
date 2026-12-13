@@ -163,7 +163,6 @@ async function findRecipeDetail(
 			variations: variations.map((v) => ({
 				diet_group_id: v.dietGroupId,
 				group_name: v.dietGroup.name,
-				note: v.note,
 				changes: v.changes as VariationChange[]
 			}))
 		},
@@ -225,24 +224,6 @@ export async function updateRecipe(
 	});
 }
 
-/** Replaces the recipe's diet-group variations, keeping a version first like any other edit.
- * Groups that aren't the family's are dropped. Returns false if the recipe isn't the family's. */
-export async function saveVariations(
-	recipeId: number,
-	familyId: number,
-	variations: readonly VariationInput[]
-): Promise<boolean> {
-	return db.transaction(async (tx) => {
-		if (!(await keepVersion(tx, recipeId, familyId))) return false;
-		await tx
-			.update(recipes)
-			.set({ updatedAt: new Date() })
-			.where(and(eq(recipes.id, recipeId), eq(recipes.familyId, familyId)));
-		await replaceVariations(tx, recipeId, familyId, variations);
-		return true;
-	});
-}
-
 /** Snapshots the recipe's current state as a version; false if it isn't the family's. */
 async function keepVersion(tx: DbExecutor, recipeId: number, familyId: number): Promise<boolean> {
 	const previous = await getRecipe(recipeId, familyId, tx);
@@ -270,7 +251,7 @@ async function replaceVariations(
 	const ownIds = new Set(own.map((group) => group.id));
 	const rows = variations
 		.filter((v) => ownIds.has(v.dietGroupId))
-		.map((v) => ({ recipeId, dietGroupId: v.dietGroupId, note: v.note, changes: v.changes }));
+		.map((v) => ({ recipeId, dietGroupId: v.dietGroupId, changes: v.changes }));
 	if (rows.length > 0) await tx.insert(recipeVariations).values(rows);
 }
 

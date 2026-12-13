@@ -1,4 +1,4 @@
-import { GEMINI_API_KEY, OPENROUTER_API_KEY } from '$app/env/private';
+import { GEMINI_API_KEY, GOTENBERG_URL, OPENROUTER_API_KEY } from '$app/env/private';
 import { getLocale } from '#lib/paraglide/runtime.js';
 import { takeFlash } from '#lib/server/http/flash.ts';
 import type { LayoutServerLoad } from './$types';
@@ -16,5 +16,7 @@ export const load: LayoutServerLoad = (event) => ({
 	// estimates on Gemini. The minimal (keyless) server shows neither.
 	aiConfigured: Boolean(OPENROUTER_API_KEY),
 	nutritionConfigured: Boolean(GEMINI_API_KEY),
+	// Whether the PDF sidecar is set up; without it the print pages offer the browser's print dialog.
+	pdfConfigured: Boolean(GOTENBERG_URL),
 	flash: takeFlash(event)
 });

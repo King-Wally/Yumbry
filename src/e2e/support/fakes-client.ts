@@ -54,6 +54,14 @@ export class FakesClient {
 		return (await res.json()) as CapturedEmail[];
 	}
 
+	/** The multipart forms the app posted to the Gotenberg fake whose body contains `contains`. */
+	async pdfRequests(contains: string): Promise<{ raw: string }[]> {
+		const res = await fetch(
+			`${this.baseUrl}/__control/pdfs?contains=${encodeURIComponent(contains)}`
+		);
+		return (await res.json()) as { raw: string }[];
+	}
+
 	/** Waits for the password reset email to `address` and returns the link inside it. */
 	async resetLinkFor(address: string): Promise<string> {
 		let link: string | undefined;

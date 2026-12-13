@@ -5,8 +5,8 @@ import {
 	type CampSettingsFormGroup
 } from '#lib/shared/camp/settings.ts';
 
-const veggie: CampSettingsFormGroup = { id: '3', name: 'Vegetarians', count: '6' };
-const glutenFree: CampSettingsFormGroup = { id: '', name: 'Gluten-free', count: '2' };
+const veggie: CampSettingsFormGroup = { id: '3', name: 'Vegetarians', count: '6', icon: 'leaf' };
+const glutenFree: CampSettingsFormGroup = { id: '', name: 'Gluten-free', count: '2', icon: '' };
 
 describe('parseCampSettings', () => {
 	it('reads the headcount and groups, keeping ids of saved groups', () => {
@@ -14,8 +14,8 @@ describe('parseCampSettings', () => {
 			input: {
 				headcount: 80,
 				groups: [
-					{ id: 3, name: 'Vegetarians', count: 6 },
-					{ id: null, name: 'Gluten-free', count: 2 }
+					{ id: 3, name: 'Vegetarians', count: 6, icon: 'leaf' },
+					{ id: null, name: 'Gluten-free', count: 2, icon: 'leaf' }
 				]
 			}
 		});
@@ -24,7 +24,7 @@ describe('parseCampSettings', () => {
 	it('treats an id too large for the database as a new group', () => {
 		const forged = { ...veggie, id: '99999999999' };
 		expect(parseCampSettings({ headcount: '80', groups: [forged] })).toEqual({
-			input: { headcount: 80, groups: [{ id: null, name: 'Vegetarians', count: 6 }] }
+			input: { headcount: 80, groups: [{ id: null, name: 'Vegetarians', count: 6, icon: 'leaf' }] }
 		});
 	});
 
@@ -50,7 +50,7 @@ describe('parseCampSettings', () => {
 	});
 
 	it('drops rows without a name', () => {
-		const blank = { id: '', name: '  ', count: '' };
+		const blank = { id: '', name: '  ', count: '', icon: '' };
 		expect(parseCampSettings({ headcount: '80', groups: [blank] })).toEqual({
 			input: { headcount: 80, groups: [] }
 		});
@@ -80,9 +80,11 @@ describe('campSettingsFromFormData', () => {
 			['group_id', '3'],
 			['group_name', 'Vegetarians'],
 			['group_count', '6'],
+			['group_icon', 'leaf'],
 			['group_id', ''],
 			['group_name', 'Gluten-free'],
-			['group_count', '2']
+			['group_count', '2'],
+			['group_icon', '']
 		]) {
 			data.append(key, value);
 		}

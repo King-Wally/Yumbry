@@ -21,10 +21,26 @@ vi.mock('#lib/server/db/index.ts', async () => {
 
 const { addDish, getCampSettings, getPlan, plannedUses, removeDish, saveCampSettings } =
 	await import('#lib/server/camp/camp.ts');
-const { getRecipe, saveVariations, updateRecipe } = await import('#lib/server/recipes/recipes.ts');
+const { getRecipe, updateRecipe } = await import('#lib/server/recipes/recipes.ts');
 const { listVersions, revertToVersion, snapshotToRecipeBody } =
 	await import('#lib/server/recipes/versions.ts');
 const { toRecipeSnapshot } = await import('#lib/shared/recipe/snapshot.ts');
+
+/** Saves only the variations: the recipe as it is, through updateRecipe. */
+async function saveVariations(
+	recipeId: number,
+	familyId: number,
+	variations: Parameters<typeof updateRecipe>[3]
+) {
+	const recipe = await getRecipe(recipeId, familyId);
+	if (!recipe) return false;
+	return updateRecipe(
+		recipeId,
+		snapshotToRecipeBody(toRecipeSnapshot(recipe)),
+		familyId,
+		variations
+	);
+}
 
 const BEANS = { from: '500 g minced beef', to: '400 g kidney beans' };
 
@@ -55,8 +71,8 @@ describeDb('camp service', () => {
 		await saveCampSettings(familyId, {
 			headcount: 80,
 			groups: [
-				{ id: null, name: 'Vegetarians', count: 6 },
-				{ id: null, name: 'Gluten-free', count: 2 }
+				{ id: null, name: 'Vegetarians', count: 6, icon: 'leaf' },
+				{ id: null, name: 'Gluten-free', count: 2, icon: 'leaf' }
 			]
 		});
 		return (await getCampSettings(familyId)).dietGroups;
@@ -77,8 +93,8 @@ describeDb('camp service', () => {
 		await saveCampSettings(familyId, {
 			headcount: 90,
 			groups: [
-				{ id: null, name: 'Vegan', count: 3 },
-				{ id: veg.id, name: 'Veggies', count: 7 }
+				{ id: null, name: 'Vegan', count: 3, icon: 'leaf' },
+				{ id: veg.id, name: 'Veggies', count: 7, icon: 'leaf' }
 			]
 		});
 		const settings = await getCampSettings(familyId);
@@ -92,13 +108,13 @@ describeDb('camp service', () => {
 
 	it('removes a deleted group with its variations', async () => {
 		const [veg, gf] = await saveGroups();
-		await saveVariations(chili, familyId, [{ dietGroupId: veg.id, note: null, changes: [BEANS] }]);
+		await saveVariations(chili, familyId, [{ dietGroupId: veg.id, changes: [BEANS] }]);
 		const before = (await getRecipe(chili, familyId))?.variations.map((v) => v.diet_group_id);
 		expect(before).toEqual([veg.id]);
 
 		await saveCampSettings(familyId, {
 			headcount: 80,
-			groups: [{ id: gf.id, name: 'Gluten-free', count: 2 }]
+			groups: [{ id: gf.id, name: 'Gluten-free', count: 2, icon: 'leaf' }]
 		});
 		expect((await getRecipe(chili, familyId))?.variations).toEqual([]);
 	});
@@ -133,45 +149,31 @@ describeDb('camp service', () => {
 		expect(await getPlan(familyId)).toEqual([]);
 	});
 
-	it('saves variations per group, in the groups order, and drops empty ones', async () => {
-		const [veg, gf] = await saveGroups();
-		expect(
-			await saveVariations(chili, familyId, [
-				{ dietGroupId: gf.id, note: 'No bread on the side.', changes: [] },
-				{ dietGroupId: veg.id, note: null, changes: [BEANS] }
-			])
-		).toBe(true);
+	it('saves a variation per group', async () => {
+		const [veg] = await saveGroups();
+		expect(await saveVariations(chili, familyId, [{ dietGroupId: veg.id, changes: [BEANS] }])).toBe(
+			true
+		);
 		expect((await getRecipe(chili, familyId))?.variations).toEqual([
-			{ diet_group_id: veg.id, group_name: 'Vegetarians', note: null, changes: [BEANS] },
-			{
-				diet_group_id: gf.id,
-				group_name: 'Gluten-free',
-				note: 'No bread on the side.',
-				changes: []
-			}
-		]);
-
-		await saveVariations(chili, familyId, [{ dietGroupId: gf.id, note: 'Rice.', changes: [] }]);
-		expect((await getRecipe(chili, familyId))?.variations.map((v) => v.group_name)).toEqual([
-			'Gluten-free'
+			{ diet_group_id: veg.id, group_name: 'Vegetarians', changes: [BEANS] }
 		]);
 	});
 
 	it('keeps the variations when the recipe form saves, even one it leaves stale', async () => {
 		const [veg] = await saveGroups();
-		await saveVariations(chili, familyId, [{ dietGroupId: veg.id, note: null, changes: [BEANS] }]);
+		await saveVariations(chili, familyId, [{ dietGroupId: veg.id, changes: [BEANS] }]);
 
 		const recipe = (await getRecipe(chili, familyId))!;
 		const body = snapshotToRecipeBody(toRecipeSnapshot(recipe));
 		await updateRecipe(chili, { ...body, ingredients: ['600 g minced beef', '1 onion'] }, familyId);
 		expect((await getRecipe(chili, familyId))?.variations).toEqual([
-			{ diet_group_id: veg.id, group_name: 'Vegetarians', note: null, changes: [BEANS] }
+			{ diet_group_id: veg.id, group_name: 'Vegetarians', changes: [BEANS] }
 		]);
 	});
 
 	it('versions a variations save and restores the variations on revert, by group id', async () => {
 		const [veg] = await saveGroups();
-		await saveVariations(chili, familyId, [{ dietGroupId: veg.id, note: null, changes: [BEANS] }]);
+		await saveVariations(chili, familyId, [{ dietGroupId: veg.id, changes: [BEANS] }]);
 		await saveVariations(chili, familyId, []);
 		const [newest] = await listVersions(chili, familyId);
 		expect(await testDb().select().from(recipeVersions)).toHaveLength(2);
@@ -179,40 +181,40 @@ describeDb('camp service', () => {
 		// The group is renamed in between: still matched by its id.
 		await saveCampSettings(familyId, {
 			headcount: 80,
-			groups: [{ id: veg.id, name: 'Veggies', count: 6 }]
+			groups: [{ id: veg.id, name: 'Veggies', count: 6, icon: 'leaf' }]
 		});
 		expect(await revertToVersion(chili, newest.id, familyId)).toBe(true);
 		expect((await getRecipe(chili, familyId))?.variations).toEqual([
-			{ diet_group_id: veg.id, group_name: 'Veggies', note: null, changes: [BEANS] }
+			{ diet_group_id: veg.id, group_name: 'Veggies', changes: [BEANS] }
 		]);
 	});
 
 	it('restores a variation to a group removed and added again, by name', async () => {
 		const [veg] = await saveGroups();
-		await saveVariations(chili, familyId, [{ dietGroupId: veg.id, note: null, changes: [BEANS] }]);
+		await saveVariations(chili, familyId, [{ dietGroupId: veg.id, changes: [BEANS] }]);
 		await saveVariations(chili, familyId, []);
 		const [newest] = await listVersions(chili, familyId);
 		await saveCampSettings(familyId, { headcount: 80, groups: [] });
 		await saveCampSettings(familyId, {
 			headcount: 80,
-			groups: [{ id: null, name: 'VEGETARIANS', count: 6 }]
+			groups: [{ id: null, name: 'VEGETARIANS', count: 6, icon: 'leaf' }]
 		});
 		const [again] = (await getCampSettings(familyId)).dietGroups;
 
 		expect(await revertToVersion(chili, newest.id, familyId)).toBe(true);
 		expect((await getRecipe(chili, familyId))?.variations).toEqual([
-			{ diet_group_id: again.id, group_name: 'VEGETARIANS', note: null, changes: [BEANS] }
+			{ diet_group_id: again.id, group_name: 'VEGETARIANS', changes: [BEANS] }
 		]);
 	});
 
 	it('drops a variation whose group is gone when reverting', async () => {
 		const [veg, gf] = await saveGroups();
-		await saveVariations(chili, familyId, [{ dietGroupId: veg.id, note: null, changes: [BEANS] }]);
+		await saveVariations(chili, familyId, [{ dietGroupId: veg.id, changes: [BEANS] }]);
 		await saveVariations(chili, familyId, []);
 		const [newest] = await listVersions(chili, familyId);
 		await saveCampSettings(familyId, {
 			headcount: 80,
-			groups: [{ id: gf.id, name: 'Gluten-free', count: 2 }]
+			groups: [{ id: gf.id, name: 'Gluten-free', count: 2, icon: 'leaf' }]
 		});
 		expect(await revertToVersion(chili, newest.id, familyId)).toBe(true);
 		expect((await getRecipe(chili, familyId))?.variations).toEqual([]);
@@ -238,7 +240,7 @@ describeDb('camp service', () => {
 		const [veg] = await saveGroups();
 		await addDish(familyId, DAY, 'dinner', chili);
 		await addDish(familyId, DAY, 'lunch', soup);
-		await saveVariations(chili, familyId, [{ dietGroupId: veg.id, note: null, changes: [BEANS] }]);
+		await saveVariations(chili, familyId, [{ dietGroupId: veg.id, changes: [BEANS] }]);
 
 		await testDb().delete(recipes).where(eq(recipes.id, chili));
 		expect((await getPlan(familyId)).map((d) => d.title)).toEqual(['Soup']);
@@ -257,7 +259,7 @@ describeDb('camp service', () => {
 			theirRecipe = await insertRecipe(otherFamilyId, { title: 'Their stew' });
 			await saveCampSettings(otherFamilyId, {
 				headcount: 10,
-				groups: [{ id: null, name: 'Vegan', count: 1 }]
+				groups: [{ id: null, name: 'Vegan', count: 1, icon: 'leaf' }]
 			});
 			theirGroupId = (await getCampSettings(otherFamilyId)).dietGroups[0].id;
 			await addDish(otherFamilyId, DAY, 'dinner', theirRecipe);
@@ -273,9 +275,7 @@ describeDb('camp service', () => {
 			expect(await addDish(familyId, DAY, 'dinner', theirRecipe)).toBe(false);
 			const [veg] = await saveGroups();
 			expect(
-				await saveVariations(theirRecipe, familyId, [
-					{ dietGroupId: veg.id, note: null, changes: [BEANS] }
-				])
+				await saveVariations(theirRecipe, familyId, [{ dietGroupId: veg.id, changes: [BEANS] }])
 			).toBe(false);
 			expect(await testDb().select().from(recipeVariations)).toEqual([]);
 		});
@@ -284,15 +284,13 @@ describeDb('camp service', () => {
 			expect(await removeDish(familyId, theirDishId)).toBe(false);
 
 			// Their group on our recipe is dropped.
-			await saveVariations(chili, familyId, [
-				{ dietGroupId: theirGroupId, note: null, changes: [BEANS] }
-			]);
+			await saveVariations(chili, familyId, [{ dietGroupId: theirGroupId, changes: [BEANS] }]);
 			expect((await getRecipe(chili, familyId))?.variations).toEqual([]);
 
 			// A forged group id in our save neither renames nor deletes theirs.
 			await saveCampSettings(familyId, {
 				headcount: 80,
-				groups: [{ id: theirGroupId, name: 'Hijacked', count: 1 }]
+				groups: [{ id: theirGroupId, name: 'Hijacked', count: 1, icon: 'leaf' }]
 			});
 			expect((await getCampSettings(otherFamilyId)).dietGroups[0].name).toBe('Vegan');
 			expect(await getPlan(otherFamilyId)).toHaveLength(1);

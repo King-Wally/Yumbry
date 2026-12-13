@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { portionsForDish, type DietGroup } from '#lib/shared/camp/portions.ts';
 
-const VEGETARIANS: DietGroup = { id: 1, name: 'Vegetarians', count: 6 };
-const GLUTEN_FREE: DietGroup = { id: 2, name: 'Gluten-free', count: 2 };
+const VEGETARIANS: DietGroup = { id: 1, name: 'Vegetarians', count: 6, icon: 'leaf' };
+const GLUTEN_FREE: DietGroup = { id: 2, name: 'Gluten-free', count: 2, icon: 'leaf' };
 const CHILI = 10;
 
 const main = (servings: number) => ({

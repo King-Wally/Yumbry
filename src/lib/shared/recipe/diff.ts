@@ -35,7 +35,7 @@ export interface DiffPane {
 	servings: { value: string; changed: boolean };
 	ingredients: Segment[][];
 	instructions: Segment[][];
-	/** One entry per variation change or note line, each led by its group's name. */
+	/** One entry per variation change, each led by its group's name. */
 	variations: Segment[][];
 }
 
@@ -150,18 +150,17 @@ function noteLines(notes: string | null | undefined): string[] {
 }
 
 /** The variations as lines to compare: "Vegans: 2 eggs → 2 tbsp flax", "Vegans: + …", "Vegans:
- * − …", and the note's lines in quotes. */
+ * − …". */
 function variationLines(variations: SnapshotVariation[] | undefined): string[] {
-	return (variations ?? []).flatMap(({ group, note, changes }) => [
-		...changes.map(({ from, to }) =>
+	return (variations ?? []).flatMap(({ group, changes }) =>
+		changes.map(({ from, to }) =>
 			from === null
 				? `${group}: + ${to}`
 				: to === null
 					? `${group}: − ${from}`
 					: `${group}: ${from} → ${to}`
-		),
-		...noteLines(note).map((line) => `${group}: “${line}”`)
-	]);
+		)
+	);
 }
 
 export function diffRecipes(old: RecipeSnapshot, current: RecipeSnapshot): RecipeDiff {

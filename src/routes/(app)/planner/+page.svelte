@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { Plus, Settings2, X } from '@lucide/svelte';
+	import PrintButton from '#lib/components/ui/PrintButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { CAMP_DAYS, formatCampDay } from '#lib/shared/camp/dates.ts';
@@ -12,37 +13,45 @@
 	const headcount = $derived(data.settings.headcount);
 	const locale = $derived(getLocale());
 
-	const cellClass = 'lg:[grid-column:var(--col)] lg:[grid-row:var(--row)]';
+	const cellClass = 'wide:[grid-column:var(--col)] wide:[grid-row:var(--row)]';
 </script>
 
-<div class="space-y-4">
+<div class="space-y-4 [page:planner]">
 	<div class="flex flex-wrap items-center justify-between gap-3">
 		<h1 class="font-serif text-2xl font-bold text-stone-900">{m.planner_title()}</h1>
-		<a
-			href="/camp/settings"
-			class="inline-flex items-center gap-2 rounded-md border border-stone-300 px-3 py-1.5 text-sm transition-colors hover:border-stone-400 hover:bg-stone-100"
-		>
-			<Settings2 class="h-4 w-4" />
-			{m.camp_settings_title()}
-		</a>
+		<div class="flex items-center gap-2 print:hidden">
+			<PrintButton pdfHref="/planner/pdf" />
+			<a
+				href="/camp/settings"
+				class="inline-flex items-center gap-2 rounded-md border border-stone-300 px-3 py-1.5 text-sm transition-colors hover:border-stone-400 hover:bg-stone-100"
+			>
+				<Settings2 class="h-4 w-4" />
+				{m.camp_settings_title()}
+			</a>
+		</div>
 	</div>
 
 	{#if headcount === null}
-		<p class="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+		<p
+			class="rounded-md border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 print:hidden"
+		>
 			{m.planner_no_headcount()}
 			<a href="/camp/settings" class="font-medium underline">{m.camp_settings_title()}</a>
 		</p>
 	{/if}
 
-	<!-- One markup for both layouts: on a phone every day is a card listing its meals; from `lg` the
-	     day sections dissolve (display: contents) and their cells are placed on one grid, days as
-	     columns and meals as rows. -->
-	<div class="overflow-x-auto">
-		<div class="grid grid-cols-1 gap-4 lg:grid-cols-[auto_repeat(8,minmax(8rem,1fr))] lg:gap-2">
+	<!-- One markup for both layouts: on a phone every day is a card listing its meals; from `lg`, and
+	     on paper, the day sections dissolve (display: contents) and their cells are placed on one
+	     grid, days as columns and meals as rows. On paper the days shrink to fit the sheet
+	     (--day-min) instead of scrolling. -->
+	<div class="overflow-x-auto print:overflow-visible">
+		<div
+			class="grid grid-cols-1 gap-4 [--day-min:8rem] print:text-xs print:[--day-min:0] wide:grid-cols-[auto_repeat(8,minmax(var(--day-min),1fr))] wide:gap-2"
+		>
 			{#each MEAL_SLOTS as slot, s (slot)}
 				<div
 					aria-hidden="true"
-					class="hidden self-center pr-2 text-sm font-medium text-stone-500 lg:block"
+					class="hidden self-center pr-2 text-sm font-medium text-stone-500 wide:block"
 					style:grid-column="1"
 					style:grid-row={s + 2}
 				>
@@ -55,10 +64,10 @@
 				<section
 					id={day}
 					aria-label={dayLabel}
-					class="space-y-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm lg:contents"
+					class="space-y-3 rounded-xl border border-stone-200 bg-white p-4 shadow-sm wide:contents"
 				>
 					<h2
-						class="font-serif text-lg text-stone-900 lg:text-center lg:text-base {cellClass}"
+						class="font-serif text-lg text-stone-900 wide:text-center wide:text-base {cellClass}"
 						style:--col={d + 2}
 						style:--row="1"
 					>
@@ -68,11 +77,11 @@
 					{#each MEAL_SLOTS as slot, s (slot)}
 						{@const dishes = data.dishes.filter((dish) => dish.date === day && dish.slot === slot)}
 						<div
-							class="flex flex-col gap-2 lg:rounded-lg lg:border lg:border-stone-200 lg:bg-white lg:p-2 {cellClass}"
+							class="flex flex-col gap-2 wide:rounded-lg wide:border wide:border-stone-200 wide:bg-white wide:p-2 {cellClass}"
 							style:--col={d + 2}
 							style:--row={s + 2}
 						>
-							<h3 class="text-xs font-medium tracking-wide text-stone-500 uppercase lg:sr-only">
+							<h3 class="text-xs font-medium tracking-wide text-stone-500 uppercase wide:sr-only">
 								{slotLabel(slot)}
 							</h3>
 
@@ -89,7 +98,7 @@
 														{dish.title}
 													</a>
 												</div>
-												<form method="POST" action="?/remove" use:enhance>
+												<form method="POST" action="?/remove" use:enhance class="print:hidden">
 													<input type="hidden" name="dish" value={dish.id} />
 													<button
 														type="submit"
@@ -108,7 +117,7 @@
 							<a
 								href="/planner/pick?date={day}&slot={slot}"
 								aria-label={m.planner_add_dish_label({ slot: slotLabel(slot), day: dayLabel })}
-								class="flex min-h-8 flex-1 items-center justify-center rounded-md text-stone-500 hover:bg-stone-50 hover:text-clay"
+								class="flex min-h-8 flex-1 items-center justify-center rounded-md text-stone-500 hover:bg-stone-50 hover:text-clay print:hidden"
 							>
 								<Plus class="h-3.5 w-3.5" />
 							</a>

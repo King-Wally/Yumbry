@@ -177,7 +177,6 @@ describe('diffRecipes', () => {
 		const vegans = {
 			group_id: 5,
 			group: 'Vegans',
-			note: 'Use oil.',
 			changes: [
 				{ from: '2 eggs', to: '2 tbsp flax' },
 				{ from: 'salt', to: null }
@@ -187,10 +186,9 @@ describe('diffRecipes', () => {
 		expect(diff.old.variations).toEqual([]);
 		expect(diff.current.variations).toEqual([
 			[{ text: 'Vegans: 2 eggs → 2 tbsp flax', changed: true }],
-			[{ text: 'Vegans: − salt', changed: true }],
-			[{ text: 'Vegans: “Use oil.”', changed: true }]
+			[{ text: 'Vegans: − salt', changed: true }]
 		]);
-		expect(diff.changeCount).toBe(3);
+		expect(diff.changeCount).toBe(2);
 
 		const added = { ...vegans, changes: [...vegans.changes, { from: null, to: 'pepper' }] };
 		const next = diffRecipes(snapshot({ variations: [vegans] }), snapshot({ variations: [added] }));

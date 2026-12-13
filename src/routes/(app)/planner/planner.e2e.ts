@@ -79,14 +79,14 @@ test('plans a week: headcount and diet groups, a dish with a variation', async (
 
 	// The vegetarians get beans instead of beef; the gluten-free keep eating the chili.
 	await dish(page, 'Chili').getByRole('link', { name: 'Chili', exact: true }).click();
-	await (await recipeAction(page, 'Variations')).click();
-	await expect(page.getByRole('heading', { name: 'Variations of Chili' })).toBeVisible();
-	await page.getByRole('button', { name: 'Add change' }).first().click();
-	await page.getByLabel('Vegetarians: ingredient 1 to change').selectOption('500 g minced beef');
-	await page.getByLabel('Vegetarians: replacement 1').fill('400 g kidney beans');
-	await page.getByLabel('Vegetarians: note for the steps').fill('Add the beans in step 2.');
-	await page.getByRole('button', { name: 'Save variations' }).click();
-	await expect(page.getByText('Variations saved.')).toBeVisible();
+	await (await recipeAction(page, 'Edit')).click();
+	await expect(page.getByRole('heading', { name: 'Edit recipe' })).toBeVisible();
+	await page.getByRole('button', { name: 'Add change' }).click();
+	await page.getByLabel('Change 1: diet').selectOption({ label: 'Vegetarians' });
+	await page.getByLabel('Change 1: ingredient to replace').selectOption('500 g minced beef');
+	await page.getByLabel('Change 1: replacement').fill('400 g kidney beans');
+	await page.getByRole('button', { name: 'Save recipe' }).click();
+	await expect(page.getByRole('heading', { name: 'Chili', level: 1 })).toBeVisible();
 
 	await page.goto('/planner');
 
@@ -99,25 +99,22 @@ test('plans a week: headcount and diet groups, a dish with a variation', async (
 	await dish(page, 'Tomato soup').getByRole('button', { name: 'Remove from plan' }).click();
 	await expect(dinner).toHaveCount(1);
 
-	// The recipe page opens at the main dish's portions; the switcher shows the variation at 6.
+	// The recipe page opens at the whole camp's portions and lists the swap under its main line,
+	// which is then for the 74 who still eat it.
 	await dish(page, 'Chili').getByRole('link', { name: 'Chili', exact: true }).click();
 	await expect(page.getByRole('heading', { name: 'Chili', level: 1 })).toBeVisible();
-	await expect(servings(page)).toHaveText('74');
+	await expect(servings(page)).toHaveText('80');
+	const beef = page.getByRole('listitem').filter({ hasText: '9250 g minced beef' });
+	await expect(beef.getByText('600 g kidney beans', { exact: true })).toBeVisible();
+	await expect(beef.getByText('(Vegetarians)')).toBeVisible();
 	await page.getByRole('button', { name: 'Increase servings' }).click();
-	await expect(servings(page)).toHaveText('75');
-
-	await page.getByRole('link', { name: 'Vegetarians · 6' }).click();
-	await expect(servings(page)).toHaveText('6');
-	await expect(page.getByText('600 g kidney beans (instead of minced beef)')).toBeVisible();
-	await expect(page.getByText('minced beef', { exact: true })).toHaveCount(0);
-	await expect(page.getByText('Add the beans in step 2.')).toBeVisible();
+	await expect(servings(page)).toHaveText('81');
 
 	// Editing the beef line in the recipe leaves the swap stale until it's fixed.
 	await page.goto(`/recipes/${chili}/edit`);
 	await page.getByLabel('Ingredient 1', { exact: true }).fill('600 g minced beef');
 	await page.getByRole('button', { name: 'Save recipe' }).click();
 	await expect(page.getByRole('heading', { name: 'Chili', level: 1 })).toBeVisible();
-	await page.getByRole('link', { name: 'Vegetarians · 6' }).click();
 	await expect(page.getByRole('alert')).toContainText('Needs fixing');
 
 	// A planned recipe can't be deleted.
@@ -142,4 +139,43 @@ test('recipe pages keep their own servings until a headcount is set', async ({
 	await expect(servings(page)).toHaveText('4');
 	await page.goto('/planner');
 	await expect(page.getByText("Set the camp's headcount")).toBeVisible();
+});
+
+test('prints the week grid without app chrome or controls', async ({ page, user, db }) => {
+	const chili = await db.insertRecipe(user.familyId, user.id, { title: 'Chili', servings: 4 });
+	await db.planDish(user.familyId, chili, '2027-08-13', 'dinner');
+
+	await page.goto('/planner');
+	await expect(page.getByRole('link', { name: 'Download PDF' })).toBeVisible();
+	await page.emulateMedia({ media: 'print' });
+
+	await expect(page.getByRole('banner')).toBeHidden();
+	await expect(page.getByRole('link', { name: 'Download PDF' })).toBeHidden();
+	await expect(page.getByRole('link', { name: 'Camp settings' })).toBeHidden();
+	await expect(page.getByRole('link', { name: `Add dish to ${FIRST_DINNER}` })).toBeHidden();
+	await expect(page.getByRole('button', { name: 'Remove from plan' })).toBeHidden();
+	await expect(page.getByText("Set the camp's headcount")).toBeHidden();
+
+	await expect(page.getByRole('heading', { name: 'Week planner' })).toBeVisible();
+	await expect(page.getByRole('heading', { level: 2 })).toHaveCount(8);
+	for (const heading of await page.getByRole('heading', { level: 2 }).all()) {
+		await expect(heading).toBeVisible();
+	}
+	await expect(page.getByText('Chili', { exact: true })).toBeVisible();
+});
+
+test('downloads the planner as a landscape PDF', async ({ page, user, db, fakes }) => {
+	const chili = await db.insertRecipe(user.familyId, user.id, { title: 'Planner PDF Chili' });
+	await db.planDish(user.familyId, chili, '2027-08-13', 'dinner');
+
+	await page.goto('/planner');
+	const href = await page.getByRole('link', { name: 'Download PDF' }).getAttribute('href');
+	const response = await page.request.get(href!);
+
+	expect(response.status()).toBe(200);
+	expect(response.headers()['content-type']).toBe('application/pdf');
+	expect(response.headers()['content-disposition']).toBe('attachment; filename="planner.pdf"');
+	const [posted] = await fakes.pdfRequests('Planner PDF Chili');
+	expect(posted.raw).toMatch(/name="landscape"\r\n\r\ntrue/);
+	expect(posted.raw).not.toContain('<script');
 });
