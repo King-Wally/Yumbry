@@ -2,10 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [main, dev]
+    branches: [main, dev, tuur]
     tags: ['v*']
   pull_request:
-    branches: [main, dev]
+    branches: [main, dev, tuur]
 
 jobs:
   app:
