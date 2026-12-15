@@ -213,15 +213,28 @@ export function renderMeasurement(
 	return renderLength(base, context, converted);
 }
 
+/** `formatMeasurement` as its two printed parts, for callers that show them apart (a CSV). */
+export function formatMeasurementParts(
+	value: number,
+	unit: UnitCode,
+	context: RenderContext,
+	densityKey: DensityKey = 'none'
+): { amount: string; unit: string } {
+	const rendered = renderMeasurement(value, unit, context, densityKey);
+	return {
+		amount: formatQuantity(rendered.value, rendered.unit, context.locale),
+		unit: unitLabel(rendered.unit, context.locale, rendered.value)
+	};
+}
+
 export function formatMeasurement(
 	value: number,
 	unit: UnitCode,
 	context: RenderContext,
 	densityKey: DensityKey = 'none'
 ): string {
-	const rendered = renderMeasurement(value, unit, context, densityKey);
-	const amount = formatQuantity(rendered.value, rendered.unit, context.locale);
-	return `${amount} ${unitLabel(rendered.unit, context.locale, rendered.value)}`;
+	const { amount, unit: label } = formatMeasurementParts(value, unit, context, densityKey);
+	return `${amount} ${label}`;
 }
 
 /**

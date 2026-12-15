@@ -39,7 +39,8 @@ function filenameFromContentDisposition(header: string | null): string | null {
 	return header ? (/filename="?([^";]+)"?/i.exec(header)?.[1] ?? null) : null;
 }
 
-function downloadBlob(blob: Blob, filename: string): void {
+/** Saves a file made in the page. Browser only. */
+export function downloadBlob(blob: Blob, filename: string): void {
 	const objectUrl = URL.createObjectURL(blob);
 	const a = document.createElement('a');
 	a.href = objectUrl;

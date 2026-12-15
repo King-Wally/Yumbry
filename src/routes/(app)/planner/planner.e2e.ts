@@ -151,6 +151,7 @@ test('prints the week grid without app chrome or controls', async ({ page, user,
 
 	await expect(page.getByRole('banner')).toBeHidden();
 	await expect(page.getByRole('link', { name: 'Download PDF' })).toBeHidden();
+	await expect(page.getByRole('link', { name: 'Shopping list' })).toBeHidden();
 	await expect(page.getByRole('link', { name: 'Camp settings' })).toBeHidden();
 	await expect(page.getByRole('link', { name: `Add dish to ${FIRST_DINNER}` })).toBeHidden();
 	await expect(page.getByRole('button', { name: 'Remove from plan' })).toBeHidden();

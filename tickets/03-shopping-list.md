@@ -2,22 +2,24 @@
 
 ## Goal
 
-Turn the planned meals of a date range into one shopping list:
+Turn the planned meals of the chosen camp days into one shopping list:
 
+- started from the planner, by ticking days
 - totals combined across recipes and diet-group variations
-- grouped by shop section
 - ticked off on a phone while shopping
 - printed or downloaded as CSV
 
 ## Decisions
 
-- **Named lists with a date range.** A user saves lists like "Big shop 1: Fri–Mon" or
-  "Fresh: Wed", each with a from and to date inside the camp.
-- **Contents are live.** A list is always computed from the planner (ticket 01) for its range,
-  so changes to the plan show up straight away. There's no snapshot and no hand-editing of
-  computed amounts.
-- **Each list stores its own** ticks and manual items. Ticking "butter" in one list doesn't
-  tick it in another.
+- **Starts on the planner.** A "Shopping list" button sits next to the print button; there is no
+  entry in the top bar. It turns the planner's day headings into checkboxes, with "Make shopping
+  list" and "Cancel". The days don't have to be consecutive. Dishes can't be added or removed while
+  picking days.
+- **Never saved.** There are no named lists and no way to save one. The chosen days are in the URL,
+  and the contents are always computed from the planner (ticket 01), so changes to the plan show up
+  straight away. Computed amounts can't be edited.
+- **Ticks and extra items stay on the device**, in the browser's storage, per selection of days.
+  They survive a reload but aren't shared with the family.
 - **Amounts** come from each planned recipe scaled to its portions (`portionsForDish` from
   ticket 01): `amount × portions / recipe.servings`. The main lines are scaled to the main
   portions; each diet group's variation contributes its own lines (`applyVariation`, swaps and
@@ -37,75 +39,52 @@ Turn the planned meals of a date range into one shopping list:
   "a pinch of nutmeg") are listed once, without an amount, under their name.
 - **Sources**: every line can show which recipes it comes from, at least for lines without an
   amount, so the cook knows why it's on the list.
-- **Shop sections** are a fixed preset, in this store-walk order:
-  1. vegetables & fruit
-  2. bread & bakery
-  3. dairy & eggs
-  4. meat & fish
-  5. dry goods
-  6. canned & jars
-  7. frozen
-  8. drinks
-  9. spices & condiments
-  10. non-food
-  11. other
-
-  Labels are translated.
-  - A user picks the section per ingredient name on the list, and it's remembered per family
-    for every list.
-  - Unassigned names go to "other".
-
-- **Manual items**: free text with an optional amount (free text, for example "10 loaves") and
-  a section. They belong to one list and can be ticked and removed.
+- **Order**: one list, alphabetical by name, with the extra items at the end. No shop sections.
+- **Extra items**: free text with an optional amount (free text, for example "10 loaves"). They can
+  be ticked and removed.
 - **Output**:
-  - **Check off in the app**: a form action per tick, shared with everyone in the family. It
-    works on a phone before hydration.
-  - **Print**: a print view of the list grouped by section, with no app chrome,
-    reusing the print styles from ticket 02.
-  - **CSV**: a download with section, item, amount, unit, ticked and sources, as a
-    `+server.ts` like `src/routes/(app)/recipes/[id]/export/+server.ts`. It must open cleanly
-    in Excel and Google Sheets (UTF-8 BOM, quoting).
+  - **Check off in the app**, on a phone.
+  - **Print**: the browser's print dialog, with no app chrome, reusing the print styles from
+    ticket 02. Not a server-made PDF: the server doesn't know the extra items.
+  - **CSV**: a download with item, amount, unit, ticked and recipes, built in the browser for the
+    same reason. It must open cleanly in Excel and Google Sheets (UTF-8 BOM, quoting).
 - **Pure aggregation module** in `src/lib/shared/camp/`. It takes planned dishes, recipes,
-  ingredients and portions, and returns lines grouped by section with a stable item key per
-  line. Ticks are stored against that key.
+  ingredients and portions, and returns lines with a stable item key each. Ticks are stored
+  against that key.
 
-## Data model sketch
+## Data model
 
-- `shopping_lists`: `id`, `family_id`, `name`, `from_date`, `to_date`, `created_at`.
-- `shopping_list_ticks`: `list_id` (FK, cascade), `item_key` text. Unique on (`list_id`,
-  `item_key`).
-- `shopping_list_extras`: `id`, `list_id` (FK, cascade), `text`, `amount_text` (nullable),
-  `section`, `ticked` boolean, `sort_order`.
-- `ingredient_sections`: `family_id`, `name_key` (normalised ingredient name), `section`.
-  Unique on (`family_id`, `name_key`).
+No tables. Ticks and extra items are in the browser's `localStorage`.
 
 ## Acceptance criteria
 
-- [ ] A user can create, rename, change the range of, and delete a named list. The range must
-      lie within the camp dates.
+- [ ] The planner's "Shopping list" button turns the days into checkboxes; the top bar has no
+      shopping link. Picking days works before hydration.
+- [ ] The list covers exactly the chosen days, gaps included. Without a chosen day the user is back
+      at picking days.
+- [ ] A list can't be named or saved, and nothing about it is stored on the server.
 - [ ] Totals are correct across several recipes, several days and diet-group variations, and
       they match the portions the recipe pages show.
 - [ ] Units are converted and combined per dimension. Mixed dimensions and unknown units stay as
       separate lines.
 - [ ] Lines without an amount appear once, with their source recipes.
-- [ ] Items are grouped by section in preset order. A section chosen for a name sticks for the
-      family across lists.
-- [ ] Ticks and manual items are per list, survive a reload, and work before hydration.
-- [ ] The print view shows only the list (no header or controls).
+- [ ] Ticks and extra items survive a reload on the same device, per selection of days.
+- [ ] The print view shows only the list, extra items included (no header or controls).
 - [ ] The CSV download opens correctly in a spreadsheet, including accented names.
 - [ ] Every query is family-scoped.
 - [ ] Unit tests for the aggregation: conversion, dimension split, unknown units, no-amount
       lines, item keys, variations.
 - [ ] A db spec for the list service.
-- [ ] An e2e spec for: plan meals → create list → check totals → tick an item → add a manual
-      item → print view and CSV.
+- [ ] An e2e spec for: plan meals → pick days → check totals → tick an item → add an extra item →
+      print view and CSV.
 - [ ] New messages in all four locales.
 
 ## Out of scope
 
 - Subtracting stock or leftovers, prices, rounding up to pack sizes.
 - Fuzzy, manual or AI merging of differently named ingredients.
-- Separate lists per supplier.
+- Saved or named lists, and ticks shared between devices.
+- Grouping by shop section, and separate lists per supplier.
 - Anything in the global out-of-scope list in `README.md`.
 
 ## Depends on
@@ -119,7 +98,7 @@ Read CLAUDE.md, tickets/README.md, tickets/01-week-planner.md and tickets/03-sho
 We are on the `tuur` branch (summer-camp instance of Yumbry); ticket 01 is implemented.
 
 Plan the implementation of ticket 03 (shopping list) only. The "Decisions" sections are settled:
-don't re-ask them. Treat the data model sketch as a starting point.
+don't re-ask them. Nothing about a list is stored on the server, so there is no migration.
 
 Reuse:
 - portionsForDish from ticket 01
@@ -130,9 +109,8 @@ Put the aggregation in src/lib/shared/camp/ as pure, unit-tested code.
 
 Follow CLAUDE.md conventions:
 - family scoping
-- loads and form actions that work before hydration
-- a +server.ts only for the CSV
-- migrations via `bun run db:generate`
+- a load and a GET form that work before hydration
+- browser-only controls disabled until hydrated
 - messages in all four locales
 
 Include the tests listed in the acceptance criteria. Ask me about anything the ticket leaves

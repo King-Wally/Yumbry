@@ -154,13 +154,14 @@ error page. Rate-limit messages are translated per request too.
 
 Routes live in `src/routes/` (file-based). Protected pages sit in the `(app)` group: `/`, `/recipes/new`,
 `/recipes/[id]` with `edit`, `versions`, `ai-improve` and `export`, `/import` with `url` and `photo`,
-`/create-with-ai`, `/settings`, `/onboarding`, `/planner` with `pick`, `/camp/settings`. Public pages stay outside it: `/login`, `/register`,
+`/create-with-ai`, `/settings`, `/onboarding`, `/planner` with `pick`, `/camp/settings`,
+`/shopping`. Public pages stay outside it: `/login`, `/register`,
 `/logout` (action only), `/forgot-password`, `/reset-password`, `/join-family/[token]`,
 `/share/[token]`. Invite, share and reset links in emails and messages point at these pages.
 
 - **Data flows through `+page.server.ts` loads and form actions** with `use:enhance`. `+server.ts`
   is only for things that aren't pages: `/api/health`, `/uploads/[...path]`,
-  `/recipes/[id]/export`, `/share/[token]/photo`, and the legacy `/sw.js` and `/registerSW.js`
+  `/recipes/[id]/export`, `/share/[token]/photo`, the PDF downloads, and the legacy `/sw.js` and `/registerSW.js`
   (below).
   There is no JSON API and no client-side data cache: every navigation re-runs loads, which read
   `familyId` fresh, so leaving a family takes effect on the next navigation with nothing to
@@ -320,7 +321,20 @@ variations. Portions always come from `portionsForDish` (`#lib/shared/camp/porti
 = headcount − the groups with a variation. The recipe page opens at the headcount and lists each group's
 swaps under the main line they replace, with the group's icon (`VariantIngredients.svelte`), scaled
 with the same servings stepper: a swap to its group's share, the main line it swaps or leaves out
-to everyone else (`mainLineShares`, `#lib/shared/camp/parts.ts`). Deleting a planned recipe is refused by
+to everyone else (`mainLineShares`, `#lib/shared/camp/parts.ts`).
+
+**Shopping list** (`/shopping?day=…&day=…`): never saved, on purpose. The planner's "Shopping list"
+link (`/planner?shopping`) turns the day headings into checkboxes of a GET form; no valid day
+redirects back there. The contents are computed on every read by `getShoppingContents`
+(`#lib/server/camp/shopping.ts`) and `buildShoppingList` (`#lib/shared/camp/shopping.ts`) from the
+plan of those days, with the recipe page's counts (`recipeVariants` + `mainLineShares`). Lines
+combine by name (`nameKey`) and, for units `RECOGNIZED_UNITS` maps to a code, per dimension;
+culinary or unknown unit words only with the same word. Ticks (by item key: `name|mass`,
+`name|u:cloves`, `name|count`, `name|none`) and extra items live in `localStorage`
+(`#lib/client/shopping-marks.ts`), per family and selection of days. The server never sees them, so
+the page prints through the browser's dialog and builds its CSV itself (`toCsv`).
+
+Deleting a planned recipe is refused by
 the recipe page's action (`plannedUses`); the foreign keys cascade only so that a family's delete
 goes through. The service is `#lib/server/camp/camp.ts`; variation rows are read by
 `variantRowsFromFormData` (`#lib/shared/camp/variations.ts`).
