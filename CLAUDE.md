@@ -329,10 +329,17 @@ redirects back there. The contents are computed on every read by `getShoppingCon
 (`#lib/server/camp/shopping.ts`) and `buildShoppingList` (`#lib/shared/camp/shopping.ts`) from the
 plan of those days, with the recipe page's counts (`recipeVariants` + `mainLineShares`). Lines
 combine by name (`nameKey`) and, for units `RECOGNIZED_UNITS` maps to a code, per dimension;
-culinary or unknown unit words only with the same word. Ticks (by item key: `name|mass`,
-`name|u:cloves`, `name|count`, `name|none`) and extra items live in `localStorage`
-(`#lib/client/shopping-marks.ts`), per family and selection of days. The server never sees them, so
-the page prints through the browser's dialog and builds its CSV itself (`toCsv`).
+culinary or unknown unit words only with the same word. It has two orders: by supermarket section
+(default, dishes added up) and `?sort=recipe` (a heading per planned dish with its own amounts).
+Ticks and extra items live in `localStorage` (`#lib/client/shopping-marks.ts`), per family and
+selection of days. Ticks are stored per planned dish and item key (`tickKeys`: `12/name|mass`,
+`12/name|u:cloves`, `12/name|count`, `12/name|none`), which links the two orders. The server never
+sees them, so the page prints through the browser's dialog and builds its CSV itself (`toCsv`).
+
+Sections are fixed (`#lib/shared/camp/sections.ts`) and saved per family and `nameKey` in
+`ingredient_sections`. Opening the list, in either order, asks the model for the names without one
+(`sectionsFor`, `#lib/server/camp/sections.ts`); the list waits at most 5 seconds and opens without
+them when it fails ("Not sorted yet"). The page's `?/move` action saves a section picked by hand.
 
 Deleting a planned recipe is refused by
 the recipe page's action (`plannedUses`); the foreign keys cascade only so that a family's delete
@@ -404,6 +411,10 @@ The `small` tier bypasses OpenRouter and calls Gemini's OpenAI-compatible endpoi
 `GEMINI_API_KEY` (`TIER_BACKEND`); its model id has no `google/` prefix. `OPENROUTER_BASE_URL` and
 `GEMINI_BASE_URL` are test-only overrides for the e2e fakes.
 
+`classifyIngredients` (`#lib/server/ai/sections.ts`) doesn't use `chatWithAi`: `gemini-decision-1`
+answers closed questions on an endpoint of its own (`/v1beta/decisions`), one per ingredient in a
+single request. It shares `GEMINI_API_KEY`, the Gemini quota and the ledger (tier `decision`).
+
 Budget (`#lib/server/ai/budget.ts`): every call is recorded in the `ai_usage` ledger (OpenRouter's
 `usage.cost`; attempt counts, failed ones included, for Gemini). The OpenRouter pool is
 `AI_MONTHLY_BUDGET_USD × dayOfMonth / daysInMonth − spentThisMonth` (UTC, resets on the 1st), plus a
@@ -427,6 +438,7 @@ Where it is used:
 - **Nutrition** (`?/estimateNutrition` on the new and edit pages, `#lib/server/ai/nutrition-action.ts`):
   the "Estimate with AI" button posts the form's data with `fetch` + `deserialize` and merges the
   result locally.
+- **Shopping list sections**: see "Camp planner".
 - The root layout returns `aiConfigured` (`OPENROUTER_API_KEY`) and `nutritionConfigured`
   (`GEMINI_API_KEY`), which hide the AI menu entries, "Improve with AI" and the Estimate button.
   Settings shows the remaining allowance (`#lib/shared/ai/budget-display.ts`).

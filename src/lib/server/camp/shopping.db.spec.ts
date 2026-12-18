@@ -16,7 +16,12 @@ vi.mock('#lib/server/db/index.ts', async () => {
 	};
 });
 
-const { addDish, saveCampSettings } = await import('#lib/server/camp/camp.ts');
+// Every name is produce; the real decisions are sections.db.spec.ts's business.
+vi.mock('#lib/server/ai/sections.ts', () => ({
+	classifyIngredients: async (names: string[]) => new Map(names.map((name) => [name, 'produce']))
+}));
+
+const { addDish, getPlan, saveCampSettings } = await import('#lib/server/camp/camp.ts');
 const { getShoppingContents } = await import('#lib/server/camp/shopping.ts');
 
 const METRIC = { locale: 'en', unitSystem: 'metric' } as const;
@@ -34,6 +39,9 @@ describeDb('shopping list service', () => {
 
 	afterAll(closeTestDatabase);
 
+	const contents = (days: string[], sort: 'section' | 'recipe' = 'section') =>
+		getShoppingContents({ familyId, userId: 'cook' }, days, sort, METRIC);
+
 	const soup = (family: number) =>
 		insertRecipe(family, {
 			title: 'Soup',
@@ -49,19 +57,51 @@ describeDb('shopping list service', () => {
 		await addDish(familyId, SAT, 'dinner', id);
 		await addDish(familyId, SUN, 'lunch', id);
 
-		expect(await getShoppingContents(familyId, [FRI, SUN], METRIC)).toEqual({
+		const plan = await getPlan(familyId);
+		const [fri, sun] = plan.filter((dish) => dish.date !== SAT);
+		expect(await contents([FRI, SUN])).toEqual({
 			hasHeadcount: true,
 			hasDishes: true,
-			lines: [{ key: 'leeks|mass', name: 'leeks', amount: '1', unit: 'kg', sources: ['Soup'] }]
+			groups: [
+				{
+					section: 'produce',
+					lines: [
+						{
+							key: 'leeks|mass',
+							name: 'leeks',
+							amount: '1',
+							unit: 'kg',
+							sources: ['Soup'],
+							dishIds: [fri.id, sun.id]
+						}
+					]
+				}
+			]
 		});
+	});
+
+	it('by recipe, gives each planned dish its own amounts and leaves out dishes without lines', async () => {
+		const id = await soup(familyId);
+		await saveCampSettings(familyId, { headcount: 10, groups: [] });
+		await addDish(familyId, FRI, 'lunch', id);
+		await addDish(familyId, FRI, 'dinner', id);
+		await addDish(familyId, FRI, 'snack', await insertRecipe(familyId, { title: 'Surprise' }));
+
+		const { groups } = await contents([FRI], 'recipe');
+		expect(
+			groups.map((g) => [g.dish?.title, g.dish?.slot, g.lines.map((l) => `${l.amount} ${l.unit}`)])
+		).toEqual([
+			['Soup', 'lunch', ['500 g']],
+			['Soup', 'dinner', ['500 g']]
+		]);
 	});
 
 	it('has no lines until the camp has a headcount', async () => {
 		await addDish(familyId, FRI, 'lunch', await soup(familyId));
-		expect(await getShoppingContents(familyId, [FRI], METRIC)).toEqual({
+		expect(await contents([FRI])).toEqual({
 			hasHeadcount: false,
 			hasDishes: true,
-			lines: []
+			groups: []
 		});
 	});
 
@@ -69,10 +109,10 @@ describeDb('shopping list service', () => {
 		const otherFamilyId = await insertFamily();
 		await addDish(otherFamilyId, FRI, 'lunch', await soup(otherFamilyId));
 		await saveCampSettings(familyId, { headcount: 10, groups: [] });
-		expect(await getShoppingContents(familyId, [FRI], METRIC)).toEqual({
+		expect(await contents([FRI])).toEqual({
 			hasHeadcount: true,
 			hasDishes: false,
-			lines: []
+			groups: []
 		});
 	});
 });

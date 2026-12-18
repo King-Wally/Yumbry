@@ -257,6 +257,21 @@ export const recipeVariations = pgTable(
 	(t) => [unique().on(t.recipeId, t.dietGroupId), index().on(t.dietGroupId)]
 );
 
+// The supermarket section an ingredient is sold in: decided once by the model, or picked by hand.
+// `name` is the ingredient's nameKey (#lib/shared/camp/shopping.ts), `section` one of
+// SHOPPING_SECTIONS (#lib/shared/camp/sections.ts).
+export const ingredientSections = pgTable(
+	'ingredient_sections',
+	{
+		familyId: integer('family_id')
+			.notNull()
+			.references(() => families.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		section: text('section').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.familyId, t.name] })]
+);
+
 export const familiesRelations = relations(families, ({ many }) => ({
 	members: many(users),
 	recipes: many(recipes),

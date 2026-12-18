@@ -1,5 +1,6 @@
 // One local HTTP server standing in for every external service the app talks to:
 //   /openrouter/chat/completions, /gemini/chat/completions  — OpenAI-compatible LLM endpoints
+//   /gemini/decisions                                        — Gemini's decision model
 //   /resend/emails                                           — Resend's send-email endpoint
 //   /gotenberg/forms/chromium/convert/html                   — Gotenberg's HTML-to-PDF endpoint
 //   /sites/<file>                                            — recipe pages for URL import
@@ -14,7 +15,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_NUTRITION, DEFAULT_RECIPE, DEFAULT_REPLY } from './defaults.ts';
+import { DEFAULT_NUTRITION, DEFAULT_RECIPE, DEFAULT_REPLY, SECTION_OF_WORD } from './defaults.ts';
 
 const PORT = Number(process.env.E2E_FAKES_PORT ?? 4100);
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -113,6 +114,27 @@ function handleCompletion(backend: Backend, raw: string, res: http.ServerRespons
 			...(backend === 'openrouter' ? { cost: 0.0001 } : {})
 		}
 	});
+}
+
+// Gemini's decision model, asked for the supermarket section of each ingredient. A queued entry
+// only sets the status.
+function handleDecisions(raw: string, res: http.ServerResponse): void {
+	const body = JSON.parse(raw) as {
+		model: string;
+		questions: Record<string, { instructions: string }>;
+	};
+	requests.push({ backend: 'gemini', model: body.model, body, raw });
+	const status = takeQueued(raw)?.status ?? 200;
+	if (status !== 200) return sendJson(res, status, { error: { message: 'fake gemini failure' } });
+
+	const answers = Object.fromEntries(
+		Object.entries(body.questions).map(([key, { instructions }]) => {
+			const word = Object.keys(SECTION_OF_WORD).find((w) => instructions.includes(w));
+			const choice = word ? SECTION_OF_WORD[word] : 'other';
+			return [key, { type: 'choice', choice, confidence: 0.9 }];
+		})
+	);
+	sendJson(res, 200, { answers, usage: { total_input_tokens: 100 } });
 }
 
 function handleEmail(raw: string, res: http.ServerResponse): void {
@@ -233,6 +255,7 @@ const server = http.createServer(async (req, res) => {
 			const backend: Backend = url.pathname.startsWith('/gemini') ? 'gemini' : 'openrouter';
 			return handleCompletion(backend, raw, res);
 		}
+		if (method === 'POST' && url.pathname === '/gemini/decisions') return handleDecisions(raw, res);
 		if (method === 'POST' && url.pathname === '/resend/emails') return handleEmail(raw, res);
 		if (method === 'POST' && url.pathname === '/gotenberg/forms/chromium/convert/html') {
 			return handlePdf(raw, res);

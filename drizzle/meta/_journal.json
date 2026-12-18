@@ -36,6 +36,13 @@
       "when": 1797092541095,
       "tag": "0004_diet_group_icons",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1797367385807,
+      "tag": "0005_ingredient_sections",
+      "breakpoints": true
     }
   ]
 }

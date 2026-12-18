@@ -1,5 +1,13 @@
 <script lang="ts">
-	import { FileSpreadsheet, ShoppingBasket, Square, SquareCheck, X } from '@lucide/svelte';
+	import { enhance } from '$app/forms';
+	import {
+		ArrowRightLeft,
+		FileSpreadsheet,
+		ShoppingBasket,
+		Square,
+		SquareCheck,
+		X
+	} from '@lucide/svelte';
 	import { downloadBlob, shareOrDownloadFile } from '#lib/client/export-share.ts';
 	import { hydrated } from '#lib/client/hydrated.svelte.ts';
 	import { isStandalonePwa } from '#lib/client/install-platform.ts';
@@ -11,8 +19,14 @@
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { formatCampDay } from '#lib/shared/camp/dates.ts';
+	import {
+		SHOPPING_SECTIONS,
+		sectionLabel,
+		type ShoppingSection
+	} from '#lib/shared/camp/sections.ts';
+	import { tickKeys, toCsv, type ShoppingLine } from '#lib/shared/camp/shopping.ts';
+	import { slotLabel } from '#lib/shared/camp/slots.ts';
 	import { parseIngredientLine } from '#lib/shared/recipe/ingredient-parser.ts';
-	import { toCsv } from '#lib/shared/camp/shopping.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -20,6 +34,22 @@
 	const locale = $derived(getLocale());
 	const contents = $derived(data.contents);
 	const marksKey = $derived(data.marksKey);
+	const bySection = $derived(data.sort === 'section');
+	const daysQuery = $derived(data.days.map((day) => `day=${day}`).join('&'));
+
+	const groups = $derived(
+		contents.groups.map(({ section, dish, lines }) => ({
+			key: dish ? `dish-${dish.id}` : (section ?? 'unsorted'),
+			title: dish
+				? `${dish.title} · ${formatCampDay(dish.date, locale)} · ${slotLabel(dish.slot)}`
+				: section
+					? sectionLabel(section)
+					: m.shopping_unsorted(),
+			section: section ?? null,
+			unsorted: section === null,
+			lines
+		}))
+	);
 
 	// Ticks and extra items live in this browser, so the server renders the list without them.
 	let marks = $derived<ShoppingMarks>(
@@ -31,12 +61,14 @@
 		saveMarks(marksKey, marks);
 	}
 
-	function toggleLine(key: string) {
-		change({
-			ticked: marks.ticked.includes(key)
-				? marks.ticked.filter((k) => k !== key)
-				: [...marks.ticked, key]
-		});
+	function isTicked(line: ShoppingLine) {
+		return tickKeys(line).every((key) => marks.ticked.includes(key));
+	}
+
+	function toggleLine(line: ShoppingLine) {
+		const keys = tickKeys(line);
+		const others = marks.ticked.filter((key) => !keys.includes(key));
+		change({ ticked: isTicked(line) ? others : [...others, ...keys] });
 	}
 
 	function toggleExtra(index: number) {
@@ -60,6 +92,8 @@
 		});
 	}
 
+	const headingClass = 'break-after-avoid font-serif text-base font-bold text-stone-900';
+
 	const focus = (node: HTMLInputElement) => node.focus();
 
 	// Built here rather than on the server, which doesn't know the ticks and extra items.
@@ -67,20 +101,31 @@
 		const yes = (ticked: boolean) => (ticked ? m.shopping_csv_yes() : '');
 		const csv = toCsv([
 			[
+				bySection ? m.shopping_csv_section() : m.shopping_csv_meal(),
 				m.shopping_csv_item(),
 				m.shopping_csv_amount(),
 				m.shopping_csv_unit(),
 				m.shopping_csv_ticked(),
 				m.shopping_csv_sources()
 			],
-			...contents.lines.map((line) => [
-				line.name,
-				line.amount ?? '',
-				line.unit ?? '',
-				yes(marks.ticked.includes(line.key)),
-				line.sources.join(', ')
-			]),
-			...marks.extras.map((extra) => [extra.text, extra.amount, '', yes(extra.ticked), ''])
+			...groups.flatMap((group) =>
+				group.lines.map((line) => [
+					group.title,
+					line.name,
+					line.amount ?? '',
+					line.unit ?? '',
+					yes(isTicked(line)),
+					line.sources.join(', ')
+				])
+			),
+			...marks.extras.map((extra) => [
+				m.shopping_extras(),
+				extra.text,
+				extra.amount,
+				'',
+				yes(extra.ticked),
+				''
+			])
 		]);
 		const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
 		const filename = 'shopping-list.csv';
@@ -107,6 +152,50 @@
 			{name}
 		</span>
 	</button>
+{/snippet}
+
+{#snippet sortLink(label: string, href: string, active: boolean)}
+	<a
+		{href}
+		aria-current={active ? 'true' : undefined}
+		data-sveltekit-replacestate
+		data-sveltekit-noscroll
+		class={[
+			'rounded-full px-3 py-1 text-sm transition',
+			active ? 'bg-clay text-white' : 'bg-stone-100 text-stone-600 hover:bg-stone-200'
+		]}
+	>
+		{label}
+	</a>
+{/snippet}
+
+{#snippet sectionPicker(name: string, section: ShoppingSection | null)}
+	<!-- The days go along: the action's own query replaces the page's. -->
+	<form
+		method="POST"
+		action="?/move&{daysQuery}"
+		use:enhance
+		class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-stone-500 focus-within:outline-2 focus-within:outline-clay hover:bg-stone-100 hover:text-clay print:hidden"
+	>
+		<ArrowRightLeft class="h-4 w-4" aria-hidden="true" />
+		<input type="hidden" name="name" value={name} />
+		<!-- Invisible over the icon: the heading already names the section. -->
+		<select
+			name="section"
+			aria-label={m.shopping_section_pick({ item: name })}
+			title={m.shopping_section_pick({ item: name })}
+			disabled={!hydrated.current}
+			onchange={(event) => event.currentTarget.form?.requestSubmit()}
+			class="absolute inset-0 cursor-pointer opacity-0"
+		>
+			{#if section === null}
+				<option value="" selected disabled>{m.shopping_unsorted()}</option>
+			{/if}
+			{#each SHOPPING_SECTIONS as option (option)}
+				<option value={option} selected={option === section}>{sectionLabel(option)}</option>
+			{/each}
+		</select>
+	</form>
 {/snippet}
 
 <article class="mx-auto max-w-settings space-y-6">
@@ -144,34 +233,61 @@
 		>
 			{#snippet icon()}<ShoppingBasket size={20} strokeWidth={2} />{/snippet}
 		</CardHeader>
-		<ul class="divide-y divide-stone-100">
-			{#each contents.lines as line (line.key)}
-				<li class="break-inside-avoid">
-					{@render tick(
-						marks.ticked.includes(line.key),
-						[line.amount, line.unit].filter(Boolean).join(' '),
-						line.name,
-						() => toggleLine(line.key)
-					)}
-					<p class="pb-2 pl-10 text-xs text-stone-500">
-						{m.shopping_from_recipes({ recipes: line.sources.join(', ') })}
-					</p>
-				</li>
+		<!-- Real links, so the order can be switched before hydration. -->
+		<nav aria-label={m.shopping_sort_label()} class="mb-4 flex flex-wrap gap-2 print:hidden">
+			{@render sortLink(m.shopping_sort_section(), `?${daysQuery}`, bySection)}
+			{@render sortLink(m.shopping_sort_recipe(), `?${daysQuery}&sort=recipe`, !bySection)}
+		</nav>
+		<div class="space-y-6">
+			{#each groups as group (group.key)}
+				<section aria-labelledby="group-{group.key}">
+					<h3 id="group-{group.key}" class={headingClass}>{group.title}</h3>
+					{#if group.unsorted}
+						<p class="text-[13px] text-stone-500 print:hidden">{m.shopping_unsorted_hint()}</p>
+					{/if}
+					<ul class="divide-y divide-stone-100">
+						{#each group.lines as line (line.key)}
+							<li class="break-inside-avoid">
+								{@render tick(
+									isTicked(line),
+									[line.amount, line.unit].filter(Boolean).join(' '),
+									line.name,
+									() => toggleLine(line)
+								)}
+								{#if bySection}
+									<div class="flex items-center justify-between gap-3 pb-2 pl-10">
+										<p class="min-w-0 text-xs text-stone-500">
+											{m.shopping_from_recipes({ recipes: line.sources.join(', ') })}
+										</p>
+										{@render sectionPicker(line.name, group.section)}
+									</div>
+								{/if}
+							</li>
+						{/each}
+					</ul>
+				</section>
 			{/each}
-			{#each marks.extras as extra, i (i)}
-				<li class="flex break-inside-avoid items-start gap-1">
-					{@render tick(extra.ticked, extra.amount, extra.text, () => toggleExtra(i))}
-					<button
-						type="button"
-						aria-label={m.shopping_extra_remove({ item: extra.text })}
-						onclick={() => change({ extras: marks.extras.filter((_, other) => other !== i) })}
-						class="rounded p-2 text-stone-500 transition hover:bg-stone-100 hover:text-red-700 print:hidden"
-					>
-						<X class="h-4 w-4" />
-					</button>
-				</li>
-			{/each}
-		</ul>
+			{#if marks.extras.length > 0}
+				<section aria-labelledby="group-extras">
+					<h3 id="group-extras" class={headingClass}>{m.shopping_extras()}</h3>
+					<ul class="divide-y divide-stone-100">
+						{#each marks.extras as extra, i (i)}
+							<li class="flex break-inside-avoid items-start gap-1">
+								{@render tick(extra.ticked, extra.amount, extra.text, () => toggleExtra(i))}
+								<button
+									type="button"
+									aria-label={m.shopping_extra_remove({ item: extra.text })}
+									onclick={() => change({ extras: marks.extras.filter((_, other) => other !== i) })}
+									class="rounded p-2 text-stone-500 transition hover:bg-stone-100 hover:text-red-700 print:hidden"
+								>
+									<X class="h-4 w-4" />
+								</button>
+							</li>
+						{/each}
+					</ul>
+				</section>
+			{/if}
+		</div>
 		<div class="mt-2 space-y-2 print:hidden">
 			{#if adding}
 				<input

@@ -43,7 +43,7 @@ These hold for every ticket and are settled; don't re-ask them.
   - cost and budget
   - headcount per meal
   - a portion factor for children
-  - AI features
+  - AI features, except the shopping list's sections (ticket 03)
 
 ## Ticket template
 

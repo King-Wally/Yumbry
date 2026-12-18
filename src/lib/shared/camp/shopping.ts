@@ -2,6 +2,7 @@
 // page scales it and combined per ingredient name.
 import { mainLineShares, recipeVariants } from '#lib/shared/camp/parts.ts';
 import type { DietGroup } from '#lib/shared/camp/portions.ts';
+import { SHOPPING_SECTIONS, type ShoppingSection } from '#lib/shared/camp/sections.ts';
 import type { Ingredient, RecipeDetail } from '#lib/shared/recipe/dto.ts';
 import { toNumber } from '#lib/shared/recipe/numeric.ts';
 import {
@@ -23,7 +24,7 @@ export type ShoppingRecipe = Pick<
 >;
 
 export interface ShoppingLine {
-	/** Stable while the name and the kind of amount stay the same; ticks are stored against it. */
+	/** Stable while the name and the kind of amount stay the same. */
 	key: string;
 	name: string;
 	/** Null for a line without an amount ("salt and pepper"). */
@@ -31,6 +32,14 @@ export interface ShoppingLine {
 	unit: string | null;
 	/** The recipes it comes from, by title. */
 	sources: string[];
+	/** The planned dishes it is bought for. */
+	dishIds: number[];
+}
+
+/** What ticking the line ticks: one key per dish it is bought for. A line that adds up several
+ * dishes is ticked when all of theirs are, so ticks carry over between the list's two orders. */
+export function tickKeys(line: Pick<ShoppingLine, 'key' | 'dishIds'>): string[] {
+	return line.dishIds.map((id) => `${id}/${line.key}`);
 }
 
 const BASE_UNIT: Record<Dimension, UnitCode> = { mass: 'g', volume: 'ml', length: 'cm' };
@@ -43,6 +52,7 @@ interface Bucket {
 	unitWord: string | null;
 	total: number;
 	sources: Set<string>;
+	dishIds: Set<number>;
 }
 
 /**
@@ -51,7 +61,7 @@ interface Bucket {
  * group: the same counts the recipe page shows at the camp's headcount.
  */
 export function buildShoppingList(
-	dishes: readonly { recipeId: number }[],
+	dishes: readonly { id: number; recipeId: number }[],
 	recipes: ReadonlyMap<number, ShoppingRecipe>,
 	headcount: number,
 	dietGroups: readonly DietGroup[],
@@ -59,7 +69,12 @@ export function buildShoppingList(
 ): ShoppingLine[] {
 	const buckets = new Map<string, Bucket>();
 
-	const add = (ingredient: Ingredient, servings: number, recipe: ShoppingRecipe) => {
+	const add = (
+		ingredient: Ingredient,
+		servings: number,
+		recipe: ShoppingRecipe,
+		dishId: number
+	) => {
 		if (servings <= 0) return;
 		const base = toNumber(recipe.servings);
 		const factor = base > 0 ? servings / base : 1;
@@ -80,13 +95,15 @@ export function buildShoppingList(
 			measure,
 			unitWord: word,
 			total: 0,
-			sources: new Set<string>()
+			sources: new Set<string>(),
+			dishIds: new Set<number>()
 		};
 		if (scalable) {
 			const amount = toNumber(ingredient.amount) * factor;
 			bucket.total += code ? toBase(amount, code) : amount;
 		}
 		bucket.sources.add(recipe.title);
+		bucket.dishIds.add(dishId);
 		buckets.set(key, bucket);
 	};
 
@@ -95,10 +112,14 @@ export function buildShoppingList(
 		if (!recipe) continue;
 		const variants = recipeVariants(recipe, headcount, dietGroups);
 		const shares = mainLineShares(recipe.ingredients.length, variants, headcount);
-		recipe.ingredients.forEach((ingredient, i) => add(ingredient, headcount * shares[i], recipe));
+		recipe.ingredients.forEach((ingredient, i) =>
+			add(ingredient, headcount * shares[i], recipe, dish.id)
+		);
 		for (const variant of variants) {
 			variant.ingredients.forEach((ingredient, i) => {
-				if (variant.lines[i].kind !== 'main') add(ingredient, variant.servings ?? 0, recipe);
+				if (variant.lines[i].kind !== 'main') {
+					add(ingredient, variant.servings ?? 0, recipe, dish.id);
+				}
 			});
 		}
 	}
@@ -108,9 +129,24 @@ export function buildShoppingList(
 			key,
 			name: bucket.name,
 			...amountOf(bucket, context),
-			sources: [...bucket.sources]
+			sources: [...bucket.sources],
+			dishIds: [...bucket.dishIds]
 		}))
 		.sort((a, b) => a.name.localeCompare(b.name, context.locale) || a.key.localeCompare(b.key));
+}
+
+/** The lines under their supermarket sections, in walking order and without the empty ones. Lines
+ * whose name has no section yet come last, under null. `sections` is keyed by `nameKey`. */
+export function groupBySection(
+	lines: readonly ShoppingLine[],
+	sections: ReadonlyMap<string, ShoppingSection>
+): { section: ShoppingSection | null; lines: ShoppingLine[] }[] {
+	return [...SHOPPING_SECTIONS, null]
+		.map((section) => ({
+			section,
+			lines: lines.filter((line) => (sections.get(nameKey(line.name)) ?? null) === section)
+		}))
+		.filter((group) => group.lines.length > 0);
 }
 
 function itemKey(name: string, measure: Bucket['measure']): string {

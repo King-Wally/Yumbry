@@ -80,11 +80,13 @@ export const variables = defineEnvVars({
 		schema: optional
 	},
 	GEMINI_API_KEY: {
-		description: 'Google Gemini API key for nutrition estimates. Unset disables them only.',
+		description:
+			"Google Gemini API key for nutrition estimates and the shopping list's sections. Unset disables those only.",
 		schema: optional
 	},
 	GEMINI_BASE_URL: {
-		description: "Overrides Gemini's OpenAI-compatible base URL. Test-only (the e2e fakes).",
+		description:
+			"Overrides Gemini's base URL, for chat completions and decisions. Test-only (the e2e fakes).",
 		schema: optional
 	},
 	AI_MODEL_BIG: {

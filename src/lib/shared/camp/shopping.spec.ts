@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
 	buildShoppingList,
+	groupBySection,
 	nameKey,
+	tickKeys,
 	toCsv,
 	type ShoppingRecipe
 } from '#lib/shared/camp/shopping.ts';
@@ -42,7 +44,7 @@ const VEGGIES = { id: 1, name: 'Vegetarians', count: 6, icon: 'leaf' as const };
 function list(
 	recipes: ShoppingRecipe[],
 	{
-		dishes = recipes.map((r) => ({ recipeId: r.id })),
+		dishes = recipes.map((r, i) => ({ id: i + 1, recipeId: r.id })),
 		headcount = 10,
 		groups = [] as (typeof VEGGIES)[],
 		context = METRIC
@@ -71,9 +73,13 @@ describe('buildShoppingList', () => {
 
 	it('counts a recipe planned twice twice', () => {
 		const soup = recipe('Soup', 10, ['100 g rice']);
-		expect(lines(list([soup], { dishes: [{ recipeId: soup.id }, { recipeId: soup.id }] }))).toEqual(
-			['rice: 200 g']
-		);
+		const dishes = [
+			{ id: 1, recipeId: soup.id },
+			{ id: 2, recipeId: soup.id }
+		];
+		const result = list([soup], { dishes });
+		expect(lines(result)).toEqual(['rice: 200 g']);
+		expect(result[0].dishIds).toEqual([1, 2]);
 	});
 
 	it('prints totals in the reader’s unit system', () => {
@@ -108,7 +114,8 @@ describe('buildShoppingList', () => {
 				name: 'salt and pepper',
 				amount: null,
 				unit: null,
-				sources: ['A', 'B']
+				sources: ['A', 'B'],
+				dishIds: [1, 2]
 			}
 		]);
 	});
@@ -166,6 +173,50 @@ describe('buildShoppingList', () => {
 			expect(result).toContain('tofu: 60 g');
 			expect(result).toContain('minced beef: 8 kg');
 		});
+	});
+});
+
+describe('tickKeys', () => {
+	it('ticks a combined line with the keys its dishes have on their own', () => {
+		const soup = recipe('Soup', 10, ['100 g rice', '1 onion']);
+		const curry = recipe('Curry', 10, ['1 kg rice']);
+		const dishes = [
+			{ id: 7, recipeId: soup.id },
+			{ id: 8, recipeId: curry.id }
+		];
+		const rice = list([soup, curry], { dishes }).find((l) => l.name === 'rice')!;
+		const perDish = dishes.flatMap((dish) =>
+			list([soup, curry], { dishes: [dish] })
+				.filter((l) => l.name === 'rice')
+				.flatMap(tickKeys)
+		);
+		expect(tickKeys(rice)).toEqual(['7/rice|mass', '8/rice|mass']);
+		expect(perDish).toEqual(tickKeys(rice));
+	});
+});
+
+describe('groupBySection', () => {
+	it('follows the walking order, skips empty sections and ends with the unsorted lines', () => {
+		const a = recipe('A', 10, [
+			'1 l Milk',
+			'2 onions',
+			'100 g butter',
+			'2 tbsp butter',
+			'3 gizmos'
+		]);
+		const groups = groupBySection(
+			list([a]),
+			new Map([
+				['milk', 'dairy_eggs'],
+				['butter', 'dairy_eggs'],
+				['onions', 'produce']
+			])
+		);
+		expect(groups.map((g) => [g.section, g.lines.map((l) => l.name)])).toEqual([
+			['produce', ['onions']],
+			['dairy_eggs', ['butter', 'butter', 'Milk']],
+			[null, ['gizmos']]
+		]);
 	});
 });
 

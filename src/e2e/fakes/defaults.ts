@@ -34,3 +34,13 @@ export const DEFAULT_NUTRITION = {
 	carbohydrate_content: 22,
 	protein_content: 4.2
 };
+
+/** The section the decision model puts an ingredient in, by a lowercase word in its name; `other` if none. */
+export const SECTION_OF_WORD: Record<string, string> = {
+	beans: 'pasta_rice_canned',
+	beef: 'meat',
+	gruyère: 'cheese_deli',
+	leek: 'produce',
+	onion: 'produce',
+	salt: 'herbs_oils_sauces'
+};
