@@ -404,6 +404,29 @@
 	"planner_add_dish_label": "Gerecht toevoegen aan {slot}, {day}",
 	"planner_remove": "Uit de planning halen",
 	"planner_pick_add_title": "Gerecht toevoegen aan {slot}, {day}",
+	"planner_prep_heading": "Voorbereiden voor komende maaltijden",
+	"planner_prep_before_camp": "Voor het kamp",
+	"planner_prep_for": "voor {slot}, {day}: {title}",
+	"planner_prep_add": "Voorbereiding toevoegen",
+	"planner_prep_edit": "Voorbereiding bewerken",
+	"planner_prep_title": "Voorbereiding voor {slot}, {day}: {title}",
+	"planner_prep_days_label": "Wanneer",
+	"planner_prep_same_day": "Eerder op dezelfde dag",
+	"planner_prep_days_before": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} dag vooraf",
+				"countPlural=other": "{count} dagen vooraf"
+			}
+		}
+	],
+	"planner_prep_note_label": "Wat moet er gebeuren",
+	"planner_prep_save": "Herinnering opslaan",
+	"planner_prep_clear": "Herinnering wissen",
+	"planner_prep_error_days": "Kies wanneer de voorbereiding moet gebeuren: dezelfde dag of tot 3 dagen vooraf.",
+	"planner_prep_error_note": "Schrijf op wat er moet gebeuren.",
 	"recipes_detail_delete_planned": "Dit recept staat gepland voor {places}. Haal het eerst uit de planner.",
 	"recipe_variations_heading": "Varianten",
 	"recipe_variations_no_groups": "Voeg eerst dieetgroepen toe in de kampinstellingen.",

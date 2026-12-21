@@ -404,6 +404,29 @@
 	"planner_add_dish_label": "Ajouter un plat au {slot}, {day}",
 	"planner_remove": "Retirer du planning",
 	"planner_pick_add_title": "Ajouter un plat au {slot}, {day}",
+	"planner_prep_heading": "Préparer pour les prochains repas",
+	"planner_prep_before_camp": "Avant le camp",
+	"planner_prep_for": "pour {slot}, {day} : {title}",
+	"planner_prep_add": "Ajouter un rappel de préparation",
+	"planner_prep_edit": "Modifier le rappel de préparation",
+	"planner_prep_title": "Rappel de préparation pour {slot}, {day} : {title}",
+	"planner_prep_days_label": "Quand",
+	"planner_prep_same_day": "Plus tôt le jour même",
+	"planner_prep_days_before": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} jour avant",
+				"countPlural=other": "{count} jours avant"
+			}
+		}
+	],
+	"planner_prep_note_label": "À faire",
+	"planner_prep_save": "Enregistrer le rappel",
+	"planner_prep_clear": "Supprimer le rappel",
+	"planner_prep_error_days": "Choisissez quand préparer : le jour même ou jusqu'à 3 jours avant.",
+	"planner_prep_error_note": "Indiquez ce qu'il faut faire.",
 	"recipes_detail_delete_planned": "Cette recette est prévue pour {places}. Retirez-la d'abord du planning.",
 	"recipe_variations_heading": "Variantes",
 	"recipe_variations_no_groups": "Ajoutez d'abord des groupes alimentaires dans les paramètres du camp.",

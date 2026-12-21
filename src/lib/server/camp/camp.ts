@@ -7,6 +7,7 @@ import { dietGroups, families, plannedDishes } from '#lib/server/db/schema.ts';
 import { recipeBelongsToFamily } from '#lib/server/recipes/recipes.ts';
 import { toDietIcon } from '#lib/shared/camp/icons.ts';
 import { isCampDay } from '#lib/shared/camp/dates.ts';
+import type { PrepReminder } from '#lib/shared/camp/prep.ts';
 import type { DietGroup } from '#lib/shared/camp/portions.ts';
 import type { CampSettingsInput } from '#lib/shared/camp/settings.ts';
 import { isMealSlot, MEAL_SLOTS, type MealSlot } from '#lib/shared/camp/slots.ts';
@@ -23,6 +24,7 @@ export interface PlannedDish {
 	slot: MealSlot;
 	recipeId: number;
 	title: string;
+	prep: PrepReminder | null;
 }
 
 export async function getCampSettings(familyId: number): Promise<CampSettings> {
@@ -75,15 +77,48 @@ export async function saveCampSettings(familyId: number, input: CampSettingsInpu
 	});
 }
 
+const DISH_COLUMNS = {
+	id: true,
+	date: true,
+	slot: true,
+	recipeId: true,
+	sortOrder: true,
+	prepNote: true,
+	prepDaysBefore: true
+} as const;
+
+type DishRow = {
+	id: number;
+	date: string;
+	slot: string;
+	recipeId: number;
+	prepNote: string | null;
+	prepDaysBefore: number | null;
+	recipe: { title: string };
+};
+
+function toPlannedDish(row: DishRow & { slot: MealSlot }): PlannedDish {
+	const { id, date, slot, recipeId, recipe, prepNote, prepDaysBefore } = row;
+	const prep =
+		prepNote !== null && prepDaysBefore !== null
+			? { note: prepNote, daysBefore: prepDaysBefore }
+			: null;
+	return { id, date, slot, recipeId, title: recipe.title, prep };
+}
+
+function hasMealSlot<T extends { slot: string }>(row: T): row is T & { slot: MealSlot } {
+	return isMealSlot(row.slot);
+}
+
 /** Every planned dish, by day, slot and position in the slot. */
 export async function getPlan(familyId: number): Promise<PlannedDish[]> {
 	const rows = await db.query.plannedDishes.findMany({
 		where: eq(plannedDishes.familyId, familyId),
-		columns: { id: true, date: true, slot: true, recipeId: true, sortOrder: true },
+		columns: DISH_COLUMNS,
 		with: { recipe: { columns: { title: true } } }
 	});
 	return rows
-		.filter((row): row is typeof row & { slot: MealSlot } => isMealSlot(row.slot))
+		.filter(hasMealSlot)
 		.sort(
 			(a, b) =>
 				a.date.localeCompare(b.date) ||
@@ -91,13 +126,31 @@ export async function getPlan(familyId: number): Promise<PlannedDish[]> {
 				a.sortOrder - b.sortOrder ||
 				a.id - b.id
 		)
-		.map(({ id, date, slot, recipeId, recipe }) => ({
-			id,
-			date,
-			slot,
-			recipeId,
-			title: recipe.title
-		}));
+		.map(toPlannedDish);
+}
+
+/** One of the family's planned dishes, or null. */
+export async function getDish(familyId: number, dishId: number): Promise<PlannedDish | null> {
+	const row = await db.query.plannedDishes.findFirst({
+		where: and(eq(plannedDishes.id, dishId), eq(plannedDishes.familyId, familyId)),
+		columns: DISH_COLUMNS,
+		with: { recipe: { columns: { title: true } } }
+	});
+	return row && hasMealSlot(row) ? toPlannedDish(row) : null;
+}
+
+/** Sets or (with null) clears a dish's prep reminder. False if the family has no such dish. */
+export async function setPrep(
+	familyId: number,
+	dishId: number,
+	prep: PrepReminder | null
+): Promise<boolean> {
+	const updated = await db
+		.update(plannedDishes)
+		.set({ prepNote: prep?.note ?? null, prepDaysBefore: prep?.daysBefore ?? null })
+		.where(and(eq(plannedDishes.id, dishId), eq(plannedDishes.familyId, familyId)))
+		.returning({ id: plannedDishes.id });
+	return updated.length > 0;
 }
 
 /** Adds the recipe at the end of a slot. False if the day, the slot or the recipe isn't valid. */

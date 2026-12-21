@@ -19,8 +19,16 @@ vi.mock('#lib/server/db/index.ts', async () => {
 	};
 });
 
-const { addDish, getCampSettings, getPlan, plannedUses, removeDish, saveCampSettings } =
-	await import('#lib/server/camp/camp.ts');
+const {
+	addDish,
+	getCampSettings,
+	getDish,
+	getPlan,
+	plannedUses,
+	removeDish,
+	saveCampSettings,
+	setPrep
+} = await import('#lib/server/camp/camp.ts');
 const { getRecipe, updateRecipe } = await import('#lib/server/recipes/recipes.ts');
 const { listVersions, revertToVersion, snapshotToRecipeBody } =
 	await import('#lib/server/recipes/versions.ts');
@@ -129,6 +137,23 @@ describeDb('camp service', () => {
 		expect(await removeDish(familyId, lasagneDish.id)).toBe(true);
 		expect(await titlesIn()).toEqual(['Soup']);
 		expect(await titlesIn('lunch')).toEqual(['Chili']);
+	});
+
+	it('sets, edits and clears a prep reminder on a dish', async () => {
+		await addDish(familyId, DAY, 'dinner', soup);
+		const [dish] = await getPlan(familyId);
+		expect(dish.prep).toBeNull();
+
+		const soak = { note: 'Soak chickpeas', daysBefore: 1 };
+		expect(await setPrep(familyId, dish.id, soak)).toBe(true);
+		expect((await getPlan(familyId))[0].prep).toEqual(soak);
+		expect(await getDish(familyId, dish.id)).toEqual({ ...dish, prep: soak });
+
+		expect(await setPrep(familyId, dish.id, { note: 'Thaw', daysBefore: 0 })).toBe(true);
+		expect((await getDish(familyId, dish.id))?.prep).toEqual({ note: 'Thaw', daysBefore: 0 });
+
+		expect(await setPrep(familyId, dish.id, null)).toBe(true);
+		expect((await getDish(familyId, dish.id))?.prep).toBeNull();
 	});
 
 	it('orders the plan by day, then slot, then position', async () => {
@@ -294,6 +319,13 @@ describeDb('camp service', () => {
 			});
 			expect((await getCampSettings(otherFamilyId)).dietGroups[0].name).toBe('Vegan');
 			expect(await getPlan(otherFamilyId)).toHaveLength(1);
+		});
+
+		it("can't read or set another family's prep reminder", async () => {
+			expect(await getDish(familyId, theirDishId)).toBeNull();
+			expect(await setPrep(familyId, theirDishId, { note: 'Hijacked', daysBefore: 1 })).toBe(false);
+			expect(await setPrep(familyId, theirDishId, null)).toBe(false);
+			expect((await getDish(otherFamilyId, theirDishId))?.prep).toBeNull();
 		});
 	});
 });

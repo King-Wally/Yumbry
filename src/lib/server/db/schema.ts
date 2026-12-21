@@ -10,6 +10,7 @@ import {
 	pgTable,
 	primaryKey,
 	serial,
+	smallint,
 	text,
 	timestamp,
 	unique
@@ -234,7 +235,11 @@ export const plannedDishes = pgTable(
 		recipeId: integer('recipe_id')
 			.notNull()
 			.references(() => recipes.id, { onDelete: 'cascade' }),
-		sortOrder: integer('sort_order').notNull()
+		sortOrder: integer('sort_order').notNull(),
+		// The dish's prep-ahead reminder (#lib/shared/camp/prep.ts): both set or both null, 0–3 days
+		// before. The planner's prep action validates them.
+		prepNote: text('prep_note'),
+		prepDaysBefore: smallint('prep_days_before')
 	},
 	(t) => [index().on(t.familyId, t.date), index().on(t.recipeId)]
 );

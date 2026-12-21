@@ -154,7 +154,7 @@ error page. Rate-limit messages are translated per request too.
 
 Routes live in `src/routes/` (file-based). Protected pages sit in the `(app)` group: `/`, `/recipes/new`,
 `/recipes/[id]` with `edit`, `versions`, `ai-improve` and `export`, `/import` with `url` and `photo`,
-`/create-with-ai`, `/settings`, `/onboarding`, `/planner` with `pick`, `/camp/settings`,
+`/create-with-ai`, `/settings`, `/onboarding`, `/planner` with `pick` and `prep`, `/camp/settings`,
 `/shopping`. Public pages stay outside it: `/login`, `/register`,
 `/logout` (action only), `/forgot-password`, `/reset-password`, `/join-family/[token]`,
 `/share/[token]`. Invite, share and reset links in emails and messages point at these pages.
@@ -340,6 +340,12 @@ Sections are fixed (`#lib/shared/camp/sections.ts`) and saved per family and `na
 `ingredient_sections`. Opening the list, in either order, asks the model for the names without one
 (`sectionsFor`, `#lib/server/camp/sections.ts`); the list waits at most 5 seconds and opens without
 them when it fails ("Not sorted yet"). The page's `?/move` action saves a section picked by hand.
+
+**Prep reminders**: a planned dish can carry one reminder (`planned_dishes.prep_note` and
+`prep_days_before`, 0–3, both set or both null), set or cleared on `/planner/prep?dish=…` and checked
+by `parsePrep`. `groupPrep` (`#lib/shared/camp/prep.ts`) puts each on the day it's due, in a row above
+the planner's meals; one due before `CAMP_START` goes in the first day's "Before camp" box. They
+print with the planner.
 
 Deleting a planned recipe is refused by
 the recipe page's action (`plannedUses`); the foreign keys cascade only so that a family's delete

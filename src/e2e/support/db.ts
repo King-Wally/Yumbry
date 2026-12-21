@@ -145,12 +145,20 @@ export class Db {
 	}
 
 	/** Plans a recipe in a camp day's meal slot, after any dish already there. */
-	async planDish(familyId: number, recipeId: number, date: string, slot: string): Promise<void> {
+	async planDish(
+		familyId: number,
+		recipeId: number,
+		date: string,
+		slot: string,
+		prep?: { note: string; daysBefore: number }
+	): Promise<void> {
 		await this.sql`
-			INSERT INTO planned_dishes (family_id, date, slot, recipe_id, sort_order)
+			INSERT INTO planned_dishes
+				(family_id, date, slot, recipe_id, sort_order, prep_note, prep_days_before)
 			VALUES (${familyId}, ${date}, ${slot}, ${recipeId},
 				(SELECT count(*) FROM planned_dishes
-				 WHERE family_id = ${familyId} AND date = ${date} AND slot = ${slot}))`;
+				 WHERE family_id = ${familyId} AND date = ${date} AND slot = ${slot}),
+				${prep?.note ?? null}, ${prep?.daysBefore ?? null})`;
 	}
 
 	/** Books AI spend against a user (or the shared pool, with `null`) for today. */

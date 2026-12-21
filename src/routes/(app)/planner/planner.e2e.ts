@@ -143,7 +143,10 @@ test('recipe pages keep their own servings until a headcount is set', async ({
 
 test('prints the week grid without app chrome or controls', async ({ page, user, db }) => {
 	const chili = await db.insertRecipe(user.familyId, user.id, { title: 'Chili', servings: 4 });
-	await db.planDish(user.familyId, chili, '2027-08-13', 'dinner');
+	await db.planDish(user.familyId, chili, '2027-08-13', 'dinner', {
+		note: 'Soak the beans',
+		daysBefore: 0
+	});
 
 	await page.goto('/planner');
 	await expect(page.getByRole('link', { name: 'Download PDF' })).toBeVisible();
@@ -155,6 +158,8 @@ test('prints the week grid without app chrome or controls', async ({ page, user,
 	await expect(page.getByRole('link', { name: 'Camp settings' })).toBeHidden();
 	await expect(page.getByRole('link', { name: `Add dish to ${FIRST_DINNER}` })).toBeHidden();
 	await expect(page.getByRole('button', { name: 'Remove from plan' })).toBeHidden();
+	await expect(page.getByRole('link', { name: 'Edit prep reminder' })).toBeHidden();
+	await expect(page.getByText('Soak the beans')).toBeVisible();
 	await expect(page.getByText("Set the camp's headcount")).toBeHidden();
 
 	await expect(page.getByRole('heading', { name: 'Week planner' })).toBeVisible();
@@ -163,6 +168,100 @@ test('prints the week grid without app chrome or controls', async ({ page, user,
 		await expect(heading).toBeVisible();
 	}
 	await expect(page.getByText('Chili', { exact: true })).toBeVisible();
+});
+
+function dishOn(page: Page, day: string, title: string) {
+	return page
+		.getByRole('region', { name: day })
+		.getByRole('listitem')
+		.filter({ has: page.getByRole('link', { name: title, exact: true }) });
+}
+
+async function savePrep(page: Page, when: string, note: string) {
+	await page.getByLabel('When').selectOption({ label: when });
+	await page.getByLabel('What to do').fill(note);
+	await page.getByRole('button', { name: 'Save reminder' }).click();
+	await expect(page.getByRole('heading', { name: 'Week planner' })).toBeVisible();
+}
+
+test('sets a prep reminder and shows it on the earlier day', async ({ page, user, db }) => {
+	const hummus = await db.insertRecipe(user.familyId, user.id, { title: 'Hummus' });
+	const soup = await db.insertRecipe(user.familyId, user.id, { title: 'Soup' });
+	await db.planDish(user.familyId, hummus, '2027-08-15', 'dinner');
+	await db.planDish(user.familyId, soup, '2027-08-13', 'lunch');
+	const saturday = page.getByRole('region', { name: 'Sat, Aug 14' });
+	const sunday = page.getByRole('region', { name: 'Sun, Aug 15' });
+
+	await page.goto('/planner');
+	await dishOn(page, 'Sun, Aug 15', 'Hummus')
+		.getByRole('link', { name: 'Add prep reminder' })
+		.click();
+	await expect(
+		page.getByRole('heading', { name: 'Prep reminder for Dinner, Sun, Aug 15: Hummus' })
+	).toBeVisible();
+
+	// The note is required.
+	await page.getByRole('button', { name: 'Save reminder' }).click();
+	await expect(page.getByRole('alert')).toHaveText('Write down what has to be done.');
+
+	await savePrep(page, '1 day before', 'Soak chickpeas');
+	await expect(saturday.getByText('Prep for upcoming meals')).toBeVisible();
+	await expect(saturday.getByRole('listitem').filter({ hasText: 'Soak chickpeas' })).toContainText(
+		'for Dinner, Sun, Aug 15: Hummus'
+	);
+
+	// Prep for the first lunch falls before the camp.
+	await dishOn(page, 'Fri, Aug 13', 'Soup')
+		.getByRole('link', { name: 'Add prep reminder' })
+		.click();
+	await savePrep(page, '1 day before', 'Thaw the stock');
+	const friday = page.getByRole('region', { name: 'Fri, Aug 13' });
+	await expect(friday.getByText('Before camp')).toBeVisible();
+	await expect(friday.getByRole('listitem').filter({ hasText: 'Thaw the stock' })).toContainText(
+		'Thu, Aug 12: Thaw the stock – for Lunch, Fri, Aug 13: Soup'
+	);
+
+	// Edited to the same day, it moves to the meal's own day.
+	await dishOn(page, 'Sun, Aug 15', 'Hummus')
+		.getByRole('link', { name: 'Edit prep reminder' })
+		.click();
+	await expect(page.getByLabel('What to do')).toHaveValue('Soak chickpeas');
+	await savePrep(page, 'Earlier the same day', 'Soak chickpeas in the morning');
+	await expect(saturday.getByText('Soak chickpeas')).toHaveCount(0);
+	await expect(sunday.getByText('Soak chickpeas in the morning')).toBeVisible();
+
+	// Cleared, it's gone.
+	await dishOn(page, 'Sun, Aug 15', 'Hummus')
+		.getByRole('link', { name: 'Edit prep reminder' })
+		.click();
+	await page.getByRole('button', { name: 'Clear reminder' }).click();
+	await expect(page.getByRole('heading', { name: 'Week planner' })).toBeVisible();
+	await expect(sunday.getByText('Soak chickpeas')).toHaveCount(0);
+	await expect(
+		dishOn(page, 'Sun, Aug 15', 'Hummus').getByRole('link', { name: 'Add prep reminder' })
+	).toBeVisible();
+});
+
+test('sets a prep reminder before hydration', async ({ page, browser, user, db }) => {
+	const stew = await db.insertRecipe(user.familyId, user.id, { title: 'Stew' });
+	await db.planDish(user.familyId, stew, '2027-08-16', 'dinner');
+	await page.goto('/planner');
+
+	const noJs = await browser.newContext({
+		baseURL: new URL(page.url()).origin,
+		storageState: await page.context().storageState(),
+		javaScriptEnabled: false
+	});
+	const noJsPage = await noJs.newPage();
+	await noJsPage.goto('/planner');
+	await dishOn(noJsPage, 'Mon, Aug 16', 'Stew')
+		.getByRole('link', { name: 'Add prep reminder' })
+		.click();
+	await savePrep(noJsPage, '2 days before', 'Thaw the meat');
+	await expect(
+		noJsPage.getByRole('region', { name: 'Sat, Aug 14' }).getByText('Thaw the meat')
+	).toBeVisible();
+	await noJs.close();
 });
 
 test('downloads the planner as a landscape PDF', async ({ page, user, db, fakes }) => {

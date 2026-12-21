@@ -1,12 +1,13 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { page } from '$app/state';
-	import { Plus, Settings2, ShoppingCart, X } from '@lucide/svelte';
+	import { AlarmClock, AlarmClockCheck, Plus, Settings2, ShoppingCart, X } from '@lucide/svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import PrintButton from '#lib/components/ui/PrintButton.svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import { getLocale } from '#lib/paraglide/runtime.js';
 	import { CAMP_DAYS, formatCampDay } from '#lib/shared/camp/dates.ts';
+	import { groupPrep } from '#lib/shared/camp/prep.ts';
 	import { MEAL_SLOTS, slotLabel } from '#lib/shared/camp/slots.ts';
 	import type { PageProps } from './$types';
 
@@ -16,11 +17,27 @@
 	const locale = $derived(getLocale());
 	// `?shopping` turns the day headings into checkboxes that pick a shopping list's days.
 	const selecting = $derived(page.url.searchParams.has('shopping'));
+	const prep = $derived(groupPrep(data.dishes));
+	// The prep reminders get a row above the meals, only when there are any.
+	const prepRow = $derived(
+		prep.beforeCamp.length > 0 || Object.keys(prep.byDay).length > 0 ? 1 : 0
+	);
 
 	const actionClass =
 		'inline-flex items-center gap-2 rounded-md border border-stone-300 px-3 py-1.5 text-sm transition-colors hover:border-stone-400 hover:bg-stone-100';
 	const cellClass = 'wide:[grid-column:var(--col)] wide:[grid-row:var(--row)]';
 </script>
+
+{#snippet reminder(item: (typeof prep.beforeCamp)[number])}
+	<span class="whitespace-pre-line text-stone-900">{item.prep.note}</span>
+	<span class="text-stone-600">
+		– {m.planner_prep_for({
+			slot: slotLabel(item.slot),
+			day: formatCampDay(item.date, locale),
+			title: item.title
+		})}
+	</span>
+{/snippet}
 
 <div class="space-y-4 [page:planner]">
 	<div class="flex flex-wrap items-center justify-between gap-3">
@@ -74,7 +91,7 @@
 					aria-hidden="true"
 					class="hidden self-center pr-2 text-sm font-medium text-stone-500 wide:block"
 					style:grid-column="1"
-					style:grid-row={s + 2}
+					style:grid-row={s + 2 + prepRow}
 				>
 					{slotLabel(slot)}
 				</div>
@@ -82,6 +99,8 @@
 
 			{#each CAMP_DAYS as day, d (day)}
 				{@const dayLabel = formatCampDay(day, locale)}
+				{@const dayPrep = prep.byDay[day] ?? []}
+				{@const beforeCamp = d === 0 ? prep.beforeCamp : []}
 				<section
 					id={day}
 					aria-label={dayLabel}
@@ -108,6 +127,40 @@
 						{/if}
 					</h2>
 
+					{#if dayPrep.length > 0 || beforeCamp.length > 0}
+						<div
+							class="space-y-2 rounded-lg border border-amber-200 bg-amber-50 p-2 text-sm {cellClass}"
+							style:--col={d + 2}
+							style:--row="2"
+						>
+							{#if beforeCamp.length > 0}
+								<div class="rounded-md border border-amber-300 bg-white p-2">
+									<h3 class="text-xs font-medium tracking-wide text-amber-900 uppercase">
+										{m.planner_prep_before_camp()}
+									</h3>
+									<ul class="mt-1 space-y-1">
+										{#each beforeCamp as item (item.id)}
+											<li>
+												<span class="font-medium">{formatCampDay(item.prepDay, locale)}:</span>
+												{@render reminder(item)}
+											</li>
+										{/each}
+									</ul>
+								</div>
+							{/if}
+							{#if dayPrep.length > 0}
+								<h3 class="text-xs font-medium tracking-wide text-amber-900 uppercase">
+									{m.planner_prep_heading()}
+								</h3>
+								<ul class="space-y-1">
+									{#each dayPrep as item (item.id)}
+										<li>{@render reminder(item)}</li>
+									{/each}
+								</ul>
+							{/if}
+						</div>
+					{/if}
+
 					{#each MEAL_SLOTS as slot, s (slot)}
 						{@const dishes = data.dishes.filter((dish) => dish.date === day && dish.slot === slot)}
 						<div
@@ -117,7 +170,7 @@
 								selecting && 'wide:min-h-12.5'
 							]}
 							style:--col={d + 2}
-							style:--row={s + 2}
+							style:--row={s + 2 + prepRow}
 						>
 							<h3 class="text-xs font-medium tracking-wide text-stone-500 uppercase wide:sr-only">
 								{slotLabel(slot)}
@@ -128,7 +181,7 @@
 									{#each dishes as dish (dish.id)}
 										<li class="rounded-md border border-stone-200 bg-stone-50 p-2 text-sm">
 											<div class="flex items-start justify-between gap-1">
-												<div class="min-w-0">
+												<div class="mr-auto min-w-0">
 													<a
 														href="/recipes/{dish.recipeId}"
 														class="font-medium break-words text-stone-900 hover:text-clay"
@@ -137,16 +190,38 @@
 													</a>
 												</div>
 												{#if !selecting}
-													<form method="POST" action="?/remove" use:enhance class="print:hidden">
-														<input type="hidden" name="dish" value={dish.id} />
-														<button
-															type="submit"
-															aria-label={m.planner_remove()}
-															class="shrink-0 rounded p-0.5 text-stone-500 transition hover:bg-stone-200 hover:text-red-700"
+													{@const prepLabel = dish.prep
+														? m.planner_prep_edit()
+														: m.planner_prep_add()}
+													<div
+														class="flex shrink-0 items-center gap-0.5 print:hidden wide:flex-col-reverse"
+													>
+														<a
+															href="/planner/prep?dish={dish.id}"
+															aria-label={prepLabel}
+															title={prepLabel}
+															class={[
+																'rounded p-0.5 transition hover:bg-stone-200 hover:text-clay',
+																dish.prep ? 'text-amber-700' : 'text-stone-500'
+															]}
 														>
-															<X class="h-4 w-4" />
-														</button>
-													</form>
+															{#if dish.prep}
+																<AlarmClockCheck class="h-4 w-4" />
+															{:else}
+																<AlarmClock class="h-4 w-4" />
+															{/if}
+														</a>
+														<form method="POST" action="?/remove" use:enhance>
+															<input type="hidden" name="dish" value={dish.id} />
+															<button
+																type="submit"
+																aria-label={m.planner_remove()}
+																class="shrink-0 rounded p-0.5 text-stone-500 transition hover:bg-stone-200 hover:text-red-700"
+															>
+																<X class="h-4 w-4" />
+															</button>
+														</form>
+													</div>
 												{/if}
 											</div>
 										</li>

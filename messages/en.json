@@ -404,6 +404,29 @@
 	"planner_add_dish_label": "Add dish to {slot}, {day}",
 	"planner_remove": "Remove from plan",
 	"planner_pick_add_title": "Add a dish to {slot}, {day}",
+	"planner_prep_heading": "Prep for upcoming meals",
+	"planner_prep_before_camp": "Before camp",
+	"planner_prep_for": "for {slot}, {day}: {title}",
+	"planner_prep_add": "Add prep reminder",
+	"planner_prep_edit": "Edit prep reminder",
+	"planner_prep_title": "Prep reminder for {slot}, {day}: {title}",
+	"planner_prep_days_label": "When",
+	"planner_prep_same_day": "Earlier the same day",
+	"planner_prep_days_before": [
+		{
+			"declarations": ["input count", "local countPlural = count: plural"],
+			"selectors": ["countPlural"],
+			"match": {
+				"countPlural=one": "{count} day before",
+				"countPlural=other": "{count} days before"
+			}
+		}
+	],
+	"planner_prep_note_label": "What to do",
+	"planner_prep_save": "Save reminder",
+	"planner_prep_clear": "Clear reminder",
+	"planner_prep_error_days": "Pick when the prep has to be done: the same day or up to 3 days before.",
+	"planner_prep_error_note": "Write down what has to be done.",
 	"recipes_detail_delete_planned": "This recipe is planned for {places}. Take it out of the planner first.",
 	"recipe_variations_heading": "Variations",
 	"recipe_variations_no_groups": "Add diet groups in the camp settings first.",
