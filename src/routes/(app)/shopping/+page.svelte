@@ -175,7 +175,7 @@
 		method="POST"
 		action="?/move&{daysQuery}"
 		use:enhance
-		class="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-stone-500 focus-within:outline-2 focus-within:outline-clay hover:bg-stone-100 hover:text-clay print:hidden"
+		class="relative mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-md text-stone-500 focus-within:outline-2 focus-within:outline-clay hover:bg-stone-100 hover:text-clay print:hidden"
 	>
 		<ArrowRightLeft class="h-4 w-4" aria-hidden="true" />
 		<input type="hidden" name="name" value={name} />
@@ -248,19 +248,21 @@
 					<ul class="divide-y divide-stone-100">
 						{#each group.lines as line (line.key)}
 							<li class="break-inside-avoid">
-								{@render tick(
-									isTicked(line),
-									[line.amount, line.unit].filter(Boolean).join(' '),
-									line.name,
-									() => toggleLine(line)
-								)}
-								{#if bySection}
-									<div class="flex items-center justify-between gap-3 pb-2 pl-10">
-										<p class="min-w-0 text-xs text-stone-500">
-											{m.shopping_from_recipes({ recipes: line.sources.join(', ') })}
-										</p>
+								<div class="flex items-start gap-1">
+									{@render tick(
+										isTicked(line),
+										[line.amount, line.unit].filter(Boolean).join(' '),
+										line.name,
+										() => toggleLine(line)
+									)}
+									{#if bySection}
 										{@render sectionPicker(line.name, group.section)}
-									</div>
+									{/if}
+								</div>
+								{#if bySection}
+									<p class="-mt-1 pb-2 pl-10 text-xs text-stone-500">
+										{m.shopping_from_recipes({ recipes: line.sources.join(', ') })}
+									</p>
 								{/if}
 							</li>
 						{/each}
