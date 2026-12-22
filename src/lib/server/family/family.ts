@@ -154,6 +154,11 @@ async function mergeFamilyContent(tx: DbExecutor, from: number, to: number): Pro
 	// Diet groups aren't merged by name: a clash shows on camp settings, which refuses to save it.
 	await tx.update(dietGroups).set({ familyId: to }).where(eq(dietGroups.familyId, from));
 	await tx.update(plannedDishes).set({ familyId: to }).where(eq(plannedDishes.familyId, from));
+	// Supermarket sections: the target's own wins over the joiner's for the same ingredient.
+	await tx.execute(sql`
+		INSERT INTO ingredient_sections (family_id, name, section)
+		SELECT ${to}, name, section FROM ingredient_sections WHERE family_id = ${from}
+		ON CONFLICT (family_id, name) DO NOTHING`);
 	// The target's headcount wins; the joiner's fills in only when the target has none.
 	await tx.execute(sql`
 		UPDATE families SET headcount = (SELECT headcount FROM families WHERE id = ${from})
@@ -202,7 +207,7 @@ export async function joinFamily(userId: string, token: string): Promise<{ famil
 
 		await tx.update(users).set({ familyId: target.id }).where(eq(users.id, userId));
 
-		// Empty of members and of content by now, so nothing cascades away.
+		// Empty of members, its content moved or copied, so nothing is lost to the cascade.
 		if (otherMembers === 0) await tx.delete(families).where(eq(families.id, myFamilyId));
 
 		return { familyId: target.id };

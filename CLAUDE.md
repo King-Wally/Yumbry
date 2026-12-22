@@ -317,8 +317,8 @@ at a main line by its text (`applyVariation`, `#lib/shared/camp/variations.ts`);
 is edited the change is stale, flagged in the UI, and its replacement line is still counted.
 Saving the form writes a recipe version (snapshots keep the group's id and name; a revert matches the id, then the name), a revert restores
 them, and share links, export and share-import leave them out. Removing a group deletes its
-variations. Portions always come from `portionsForDish` (`#lib/shared/camp/portions.ts`): main
-= headcount − the groups with a variation. The recipe page opens at the headcount and lists each group's
+variations. A group with a variation makes its own `count` of portions; each main line is made
+for everyone but the groups that swap or leave it out. The recipe page opens at the headcount and lists each group's
 swaps under the main line they replace, with the group's icon (`VariantIngredients.svelte`), scaled
 with the same servings stepper: a swap to its group's share, the main line it swaps or leaves out
 to everyone else (`mainLineShares`, `#lib/shared/camp/parts.ts`).

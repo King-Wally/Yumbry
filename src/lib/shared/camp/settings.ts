@@ -5,6 +5,14 @@ import { parseId } from '#lib/shared/id.ts';
 // The rules behind the camp settings form. Every field stays a string, so a refused save re-renders
 // exactly what was typed.
 
+/** A saved diet group of the camp. */
+export interface DietGroup {
+	id: number;
+	name: string;
+	count: number;
+	icon: DietIconKey;
+}
+
 export interface CampSettingsFormGroup {
 	/** The saved group's id; '' for a row added in this edit. */
 	id: string;

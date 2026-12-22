@@ -1,6 +1,14 @@
 import { asc, eq } from 'drizzle-orm';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
-import { categories, families, recipes, recipeTags, tags, users } from '#lib/server/db/schema.ts';
+import {
+	categories,
+	families,
+	ingredientSections,
+	recipes,
+	recipeTags,
+	tags,
+	users
+} from '#lib/server/db/schema.ts';
 import { FamilyError } from '#lib/server/family/errors.ts';
 import {
 	closeTestDatabase,
@@ -173,6 +181,32 @@ describeDb('joinFamily', () => {
 		expect(moved).toMatchObject({ id: dish.id, recipeId: lasagne });
 		expect((await getRecipe(lasagne, target))?.variations).toEqual([
 			{ diet_group_id: group.id, group_name: 'Vegetarians', changes }
+		]);
+	});
+
+	it("brings a lone joiner's supermarket sections along, the target's winning a clash", async () => {
+		const target = await insertFamily();
+		await insertUser(target);
+		const mine = await insertFamily();
+		const me = await insertUser(mine);
+		await testDb()
+			.insert(ingredientSections)
+			.values([
+				{ familyId: target, name: 'tofu', section: 'vegetarian' },
+				{ familyId: mine, name: 'tofu', section: 'other' },
+				{ familyId: mine, name: 'leek', section: 'produce' }
+			]);
+
+		await joinFamily(me, await inviteTokenOf(target));
+
+		const rows = await testDb()
+			.select({ name: ingredientSections.name, section: ingredientSections.section })
+			.from(ingredientSections)
+			.where(eq(ingredientSections.familyId, target))
+			.orderBy(asc(ingredientSections.name));
+		expect(rows).toEqual([
+			{ name: 'leek', section: 'produce' },
+			{ name: 'tofu', section: 'vegetarian' }
 		]);
 	});
 

@@ -1,7 +1,7 @@
 // A recipe as the camp cooks it: each diet group's variation with the portions it must make, and
 // how much of each main line the groups that change it leave for everyone else.
 import { DEFAULT_DIET_ICON, type DietIconKey } from '#lib/shared/camp/icons.ts';
-import { portionsForDish, type DietGroup } from '#lib/shared/camp/portions.ts';
+import type { DietGroup } from '#lib/shared/camp/settings.ts';
 import {
 	applyVariation,
 	type VariationChange,
@@ -31,16 +31,8 @@ export function recipeVariants(
 	headcount: number | null,
 	dietGroups: readonly DietGroup[]
 ): RecipeVariant[] {
-	const portions =
-		headcount === null
-			? null
-			: portionsForDish(
-					{ recipeId: recipe.id, variationGroupIds: recipe.variations.map((v) => v.diet_group_id) },
-					headcount,
-					dietGroups
-				);
-
 	return recipe.variations.map((variation) => {
+		const group = dietGroups.find((g) => g.id === variation.diet_group_id);
 		const applied = applyVariation(
 			recipe.ingredients.map((i) => i.raw_text),
 			variation.changes
@@ -59,9 +51,9 @@ export function recipeVariants(
 		return {
 			groupId: variation.diet_group_id,
 			name: variation.group_name,
-			icon:
-				dietGroups.find((group) => group.id === variation.diet_group_id)?.icon ?? DEFAULT_DIET_ICON,
-			servings: portions?.find((p) => p.dietGroupId === variation.diet_group_id)?.servings ?? null,
+			icon: group?.icon ?? DEFAULT_DIET_ICON,
+			// Each group makes its own portions; everyone else eats the main lines.
+			servings: headcount === null ? null : (group?.count ?? null),
 			ingredients,
 			lines: applied.lines,
 			removed: applied.removed,

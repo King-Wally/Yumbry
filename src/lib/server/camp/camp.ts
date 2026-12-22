@@ -8,8 +8,7 @@ import { recipeBelongsToFamily } from '#lib/server/recipes/recipes.ts';
 import { toDietIcon } from '#lib/shared/camp/icons.ts';
 import { isCampDay } from '#lib/shared/camp/dates.ts';
 import type { PrepReminder } from '#lib/shared/camp/prep.ts';
-import type { DietGroup } from '#lib/shared/camp/portions.ts';
-import type { CampSettingsInput } from '#lib/shared/camp/settings.ts';
+import type { CampSettingsInput, DietGroup } from '#lib/shared/camp/settings.ts';
 import { isMealSlot, MEAL_SLOTS, type MealSlot } from '#lib/shared/camp/slots.ts';
 
 export interface CampSettings {

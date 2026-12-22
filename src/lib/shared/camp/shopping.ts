@@ -1,8 +1,8 @@
 // A shopping list: every planned dish of some camp days, scaled to its portions the way the recipe
 // page scales it and combined per ingredient name.
 import { mainLineShares, recipeVariants } from '#lib/shared/camp/parts.ts';
-import type { DietGroup } from '#lib/shared/camp/portions.ts';
 import { SHOPPING_SECTIONS, type ShoppingSection } from '#lib/shared/camp/sections.ts';
+import type { DietGroup } from '#lib/shared/camp/settings.ts';
 import type { Ingredient, RecipeDetail } from '#lib/shared/recipe/dto.ts';
 import { toNumber } from '#lib/shared/recipe/numeric.ts';
 import {
