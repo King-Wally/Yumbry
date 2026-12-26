@@ -159,6 +159,7 @@ async function mergeFamilyContent(tx: DbExecutor, from: number, to: number): Pro
 		INSERT INTO ingredient_sections (family_id, name, section)
 		SELECT ${to}, name, section FROM ingredient_sections WHERE family_id = ${from}
 		ON CONFLICT (family_id, name) DO NOTHING`);
+	// Swedish ingredient names stay behind: the model gave them, so it can be asked again.
 	// The target's headcount wins; the joiner's fills in only when the target has none.
 	await tx.execute(sql`
 		UPDATE families SET headcount = (SELECT headcount FROM families WHERE id = ${from})

@@ -443,6 +443,30 @@ describe('chatWithAi', () => {
 			);
 		});
 
+		it('gives up when the signal says so, and still records the Gemini request', async () => {
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			vi.stubGlobal(
+				'fetch',
+				vi.fn((_url: string, { signal }: RequestInit) => {
+					return new Promise((_, reject) => {
+						signal!.addEventListener('abort', () => reject(signal!.reason));
+					});
+				})
+			);
+
+			await expect(
+				chatWithAi([{ role: 'user', content: 'hi' }], {
+					userId: USER_ID,
+					tier: 'small',
+					signal: AbortSignal.timeout(20)
+				})
+			).rejects.toMatchObject({ kind: 'unreachable' });
+
+			expect(recordAiUsage).toHaveBeenCalledWith(
+				expect.objectContaining({ backend: 'gemini', requestCount: 1 })
+			);
+		});
+
 		it('records nothing for a failed OpenRouter call, which is not billed', async () => {
 			vi.spyOn(console, 'error').mockImplementation(() => {});
 			vi.stubGlobal(

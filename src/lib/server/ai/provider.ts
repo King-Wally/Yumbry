@@ -1,4 +1,4 @@
-import OpenAI, { APIConnectionError, APIError } from 'openai';
+import OpenAI, { APIConnectionError, APIError, APIUserAbortError } from 'openai';
 import type {
 	ChatCompletion as OpenAIChatCompletion,
 	ChatCompletionCreateParamsNonStreaming
@@ -134,7 +134,7 @@ function createClient(backend: AiBackendName, apiKey: string): OpenAI {
 // and text (a 503 "model overloaded", say) are only visible in the server log.
 function toAiProviderError(err: unknown, backend: AiBackendName): AiProviderError {
 	const label = BACKEND_LABEL[backend];
-	if (err instanceof APIConnectionError) {
+	if (err instanceof APIConnectionError || err instanceof APIUserAbortError) {
 		console.error(`[ai-provider] connection to ${label} failed: ${err.message}`);
 		return new AiProviderError(`Could not reach ${label}.`, 'unreachable', err);
 	}
@@ -174,6 +174,8 @@ type ChatOptions = {
 	userId: string;
 	jsonSchema?: AiJsonSchemaFormat;
 	sampling?: AiSamplingParams;
+	/** Gives up on the call, retries included. */
+	signal?: AbortSignal;
 };
 
 // OpenRouter adds `cost` to the standard usage block.
@@ -254,12 +256,15 @@ async function runCompletion(
 	let requestCount = 0;
 	const create: CreateCompletion = (responseFormat, withSampling) => {
 		requestCount++;
-		return client.chat.completions.create({
-			...routingBody(config),
-			messages,
-			...(responseFormat ? { response_format: responseFormat } : {}),
-			...(withSampling ? samplingBody(options.sampling) : {})
-		} as ChatCompletionCreateParamsNonStreaming) as Promise<ChatCompletion>;
+		return client.chat.completions.create(
+			{
+				...routingBody(config),
+				messages,
+				...(responseFormat ? { response_format: responseFormat } : {}),
+				...(withSampling ? samplingBody(options.sampling) : {})
+			} as ChatCompletionCreateParamsNonStreaming,
+			{ signal: options.signal }
+		) as Promise<ChatCompletion>;
 	};
 
 	let response: ChatCompletion | undefined;

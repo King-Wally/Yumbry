@@ -341,6 +341,15 @@ Sections are fixed (`#lib/shared/camp/sections.ts`) and saved per family and `na
 (`sectionsFor`, `#lib/server/camp/sections.ts`); the list waits at most 5 seconds and opens without
 them when it fails ("Not sorted yet"). The page's `?/move` action saves a section picked by hand.
 
+The camp is in Sweden, so every item shows its Swedish name too (`≈` marks the closest product),
+printed and in the CSV. `swedishFor` (`#lib/server/camp/translations.ts`) asks the model once per
+family and `nameKey`, in batches next to the sections and under the same 5 seconds, and keeps the
+answers in `ingredient_translations`. After a failure it leaves that family's names alone for a minute,
+since every move to another section loads the list again. Extra items go through the page's `?/translate` action, which
+saves nothing: the browser keeps their Swedish names, and asks with `backgroundFetch` so a bad signal
+in the shop never brings up the outage screen. The sections' Swedish names are fixed
+(`SWEDISH_SECTIONS`).
+
 **Prep reminders**: a planned dish can carry one reminder (`planned_dishes.prep_note` and
 `prep_days_before`, 0–3, both set or both null), set or cleared on `/planner/prep?dish=…` and checked
 by `parsePrep`. `groupPrep` (`#lib/shared/camp/prep.ts`) puts each on the day it's due, in a row above
@@ -409,7 +418,7 @@ at call time, so the app boots without them; a missing key throws `AiProviderErr
 
 Four tiers, each reading only `AI_MODEL_<TIER>` (defaults in `DEFAULT_MODELS`): `big` only for the
 first turn of a recipe written from scratch (create mode, turn 1, `chatTier`), `medium` for every
-other chat turn, `small` for nutrition, `image` (vision-capable) for photo import. No fallback model
+other chat turn, `small` for nutrition and the shopping list's Swedish names, `image` (vision-capable) for photo import. No fallback model
 and no `provider` field are sent; OpenRouter's default routing applies. When an endpoint rejects the
 request shape (400/422), `requestCompletion` retries with less asked of it: `json_schema` →
 `json_object` → `json_object` without sampling.
@@ -444,7 +453,7 @@ Where it is used:
 - **Nutrition** (`?/estimateNutrition` on the new and edit pages, `#lib/server/ai/nutrition-action.ts`):
   the "Estimate with AI" button posts the form's data with `fetch` + `deserialize` and merges the
   result locally.
-- **Shopping list sections**: see "Camp planner".
+- **Shopping list sections and Swedish names** (`#lib/server/ai/swedish.ts`, `small` tier): see "Camp planner".
 - The root layout returns `aiConfigured` (`OPENROUTER_API_KEY`) and `nutritionConfigured`
   (`GEMINI_API_KEY`), which hide the AI menu entries, "Improve with AI" and the Estimate button.
   Settings shows the remaining allowance (`#lib/shared/ai/budget-display.ts`).

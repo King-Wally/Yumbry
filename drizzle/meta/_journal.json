@@ -50,6 +50,13 @@
       "when": 1797596976998,
       "tag": "0006_prep_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798286553002,
+      "tag": "0007_ingredient_translations",
+      "breakpoints": true
     }
   ]
 }

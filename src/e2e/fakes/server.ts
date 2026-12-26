@@ -15,7 +15,13 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { DEFAULT_NUTRITION, DEFAULT_RECIPE, DEFAULT_REPLY, SECTION_OF_WORD } from './defaults.ts';
+import {
+	DEFAULT_NUTRITION,
+	DEFAULT_RECIPE,
+	DEFAULT_REPLY,
+	SECTION_OF_WORD,
+	SWEDISH_OF_WORD
+} from './defaults.ts';
 
 const PORT = Number(process.env.E2E_FAKES_PORT ?? 4100);
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures');
@@ -49,7 +55,22 @@ let emails: CapturedEmail[] = [];
 // The HTML pages the app posted to the Gotenberg fake, with the form fields that came along.
 let pdfs: { raw: string }[] = [];
 
-function defaultContent(backend: Backend): unknown {
+interface CompletionBody {
+	model?: string;
+	messages?: { content: string }[];
+	response_format?: { json_schema?: { name: string } };
+}
+
+function defaultContent(backend: Backend, body: CompletionBody): unknown {
+	if (body.response_format?.json_schema?.name === 'swedish_names') {
+		const items = JSON.parse(body.messages!.at(-1)!.content) as Record<string, string>;
+		return Object.fromEntries(
+			Object.entries(items).flatMap(([number, item]) => {
+				const word = Object.keys(SWEDISH_OF_WORD).find((w) => item.toLowerCase().includes(w));
+				return word ? [[number, SWEDISH_OF_WORD[word]]] : [];
+			})
+		);
+	}
 	if (backend === 'gemini') return DEFAULT_NUTRITION;
 	return { reply: DEFAULT_REPLY, recipe: DEFAULT_RECIPE };
 }
@@ -75,7 +96,7 @@ function takeQueued(raw: string): QueuedResponse | undefined {
 }
 
 function handleCompletion(backend: Backend, raw: string, res: http.ServerResponse): void {
-	let body: { model?: string } = {};
+	let body: CompletionBody = {};
 	try {
 		body = JSON.parse(raw);
 	} catch {
@@ -91,7 +112,7 @@ function handleCompletion(backend: Backend, raw: string, res: http.ServerRespons
 		return;
 	}
 
-	const content = queued?.content ?? defaultContent(backend);
+	const content = queued?.content ?? defaultContent(backend, body);
 	sendJson(res, 200, {
 		id: `fake-${requests.length}`,
 		object: 'chat.completion',

@@ -11,6 +11,12 @@ function group(page: Page, name: string) {
 	return page.getByRole('region', { name, exact: true });
 }
 
+/** How often the model was asked for sections and for Swedish names. */
+function askedFor(requests: { model: string }[]) {
+	const sections = requests.filter(({ model }) => model === 'gemini-decision-1').length;
+	return { sections, names: requests.length - sections };
+}
+
 /** From the planner: turn on day selection, tick the days, make the list. */
 async function makeList(page: Page, days: string[]) {
 	await page.goto('/planner');
@@ -72,17 +78,18 @@ test('picks days on the planner, then shops: totals, ticks, extra items, print a
 	// Beef from both recipes, but the vegetarians' chili portions get beans: 500 g × 8/4 + 1 kg.
 	await expect(item(page, '2 kg minced beef')).toBeVisible();
 	await expect(item(page, '200 g kidney beans')).toBeVisible();
-	await expect(item(page, '2 1/2 onion')).toBeVisible();
+	// With its name in a Swedish shop, when the model knows one.
+	await expect(item(page, '2 1/2 onion · gul lök')).toBeVisible();
 	await expect(item(page, 'salt and pepper')).toBeVisible();
 	await expect(page.getByText('For: Chili, Pasta')).toBeVisible();
 
 	// Under the shop's sections, in walking order.
 	await expect(page.getByRole('heading', { level: 3 })).toHaveText([
-		'Fruit & vegetables',
-		'Meat & poultry',
-		'Cheese & deli',
-		'Pasta, rice & canned goods',
-		'Herbs, spices, oils & sauces'
+		'Fruit & vegetables · Frukt & grönt',
+		'Meat & poultry · Kött & fågel',
+		'Cheese & deli · Ost & chark',
+		'Pasta, rice & canned goods · Pasta, ris & konserver',
+		'Herbs, spices, oils & sauces · Kryddor, oljor & såser'
 	]);
 
 	// Ticks and extra items stay on this device.
@@ -91,23 +98,25 @@ test('picks days on the planner, then shops: totals, ticks, extra items, print a
 	await page.getByRole('button', { name: 'Add item' }).click();
 	await page.getByLabel('Item', { exact: true }).fill('2 kg Charcoal');
 	await page.getByLabel('Item', { exact: true }).press('Enter');
+	const charcoal = '2 kg Charcoal · grillkol';
+	await expect(item(page, charcoal)).toBeVisible();
 	await page.getByRole('button', { name: 'Add item' }).click();
 	await page.getByLabel('Item', { exact: true }).fill('Foil');
 	await page.getByLabel('Item', { exact: true }).press('Enter');
 	await item(page, 'Foil').click();
 	await page.reload();
 	await expect(item(page, '2 kg minced beef')).toHaveAttribute('aria-pressed', 'true');
-	await expect(item(page, '2 kg Charcoal')).toHaveAttribute('aria-pressed', 'false');
+	await expect(item(page, charcoal)).toHaveAttribute('aria-pressed', 'false');
 	await expect(item(page, 'Foil')).toHaveAttribute('aria-pressed', 'true');
 
 	// Other days are another list.
 	await makeList(page, ['Fri, Aug 13']);
 	await expect(item(page, '1 kg minced beef')).toHaveAttribute('aria-pressed', 'false');
-	await expect(item(page, '2 kg Charcoal')).toHaveCount(0);
+	await expect(item(page, charcoal)).toHaveCount(0);
 
 	// Print shows the list only, extra items included.
 	await page.goto(listUrl);
-	await expect(item(page, '2 kg Charcoal')).toBeVisible();
+	await expect(item(page, charcoal)).toBeVisible();
 	await page.emulateMedia({ media: 'print' });
 	await expect(page.getByRole('banner')).toBeHidden();
 	await expect(page.getByRole('button', { name: 'Download CSV' })).toBeHidden();
@@ -115,9 +124,9 @@ test('picks days on the planner, then shops: totals, ticks, extra items, print a
 	await expect(page.getByRole('button', { name: 'Remove Charcoal' })).toBeHidden();
 	await expect(page.getByRole('link', { name: 'By recipe' })).toBeHidden();
 	await expect(page.getByLabel('Section for minced beef')).toBeHidden();
-	await expect(page.getByRole('heading', { name: 'Meat & poultry' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Meat & poultry · Kött & fågel' })).toBeVisible();
 	await expect(item(page, '2 kg minced beef')).toBeVisible();
-	await expect(item(page, '2 kg Charcoal')).toBeVisible();
+	await expect(item(page, charcoal)).toBeVisible();
 	await page.emulateMedia({ media: 'screen' });
 
 	// The CSV opens in a spreadsheet: a BOM for Excel, quoted fields, accents intact.
@@ -128,14 +137,14 @@ test('picks days on the planner, then shops: totals, ticks, extra items, print a
 	const body = await readFile(await download.path());
 	expect([...body.subarray(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
 	expect(body.subarray(3).toString('utf8').split('\r\n')).toEqual([
-		'"Section","Item","Amount","Unit","Ticked","Recipes"',
-		'"Fruit & vegetables","onion","2 1/2","","","Chili"',
-		'"Meat & poultry","minced beef","2","kg","yes","Chili, Pasta"',
-		'"Cheese & deli","Gruyère râpé","200","g","","Pasta"',
-		'"Pasta, rice & canned goods","kidney beans","200","g","","Chili"',
-		'"Herbs, spices, oils & sauces","salt and pepper","","","","Pasta"',
-		'"Extra items","Charcoal","2 kg","","",""',
-		'"Extra items","Foil","","","yes",""',
+		'"Section","Item","Swedish","Amount","Unit","Ticked","Recipes"',
+		'"Fruit & vegetables · Frukt & grönt","onion","gul lök","2 1/2","","","Chili"',
+		'"Meat & poultry · Kött & fågel","minced beef","","2","kg","yes","Chili, Pasta"',
+		'"Cheese & deli · Ost & chark","Gruyère râpé","","200","g","","Pasta"',
+		'"Pasta, rice & canned goods · Pasta, ris & konserver","kidney beans","","200","g","","Chili"',
+		'"Herbs, spices, oils & sauces · Kryddor, oljor & såser","salt and pepper","","","","","Pasta"',
+		'"Extra items","Charcoal","grillkol","2 kg","","",""',
+		'"Extra items","Foil","","","","yes",""',
 		''
 	]);
 
@@ -143,7 +152,7 @@ test('picks days on the planner, then shops: totals, ticks, extra items, print a
 	await page.getByRole('button', { name: 'Remove Charcoal' }).click();
 	await page.reload();
 	await expect(item(page, 'Foil')).toHaveAttribute('aria-pressed', 'true');
-	await expect(item(page, '2 kg Charcoal')).toHaveCount(0);
+	await expect(item(page, charcoal)).toHaveCount(0);
 });
 
 test('by recipe: a heading per planned meal, with ticks that carry over', async ({
@@ -201,12 +210,12 @@ test('by recipe: a heading per planned meal, with ticks that carry over', async 
 	await page.getByRole('button', { name: 'Download CSV' }).click();
 	const csv = await readFile(await (await downloading).path(), 'utf8');
 	expect(csv.split('\r\n').slice(0, 2)).toEqual([
-		'\uFEFF"Meal","Item","Amount","Unit","Ticked","Recipes"',
-		'"Pasta · Fri, Aug 13 · Lunch","minced beef","800","g","yes","Pasta"'
+		'\uFEFF"Meal","Item","Swedish","Amount","Unit","Ticked","Recipes"',
+		'"Pasta · Fri, Aug 13 · Lunch","minced beef","","800","g","yes","Pasta"'
 	]);
 });
 
-test('decides a section once, and keeps the one picked by hand', async ({
+test('asks for a section and a Swedish name once, and keeps the section picked by hand', async ({
 	page,
 	user,
 	db,
@@ -219,26 +228,84 @@ test('decides a section once, and keeps the one picked by hand', async ({
 	const soup = await db.insertRecipe(user.familyId, user.id, {
 		title: 'Soup',
 		servings: 4,
-		ingredients: [{ raw: gizmo }, { raw: leek }]
+		ingredients: [{ raw: gizmo }]
+	});
+	const stew = await db.insertRecipe(user.familyId, user.id, {
+		title: 'Stew',
+		servings: 4,
+		ingredients: [{ raw: leek }]
+	});
+	await db.planDish(user.familyId, soup, '2027-08-13', 'lunch');
+	await db.planDish(user.familyId, stew, '2027-08-13', 'dinner');
+
+	await makeList(page, ['Fri, Aug 13']);
+	const translated = `${gizmo} · ≈ manick`;
+	await expect(item(group(page, 'Other · Övrigt'), translated)).toBeVisible();
+	await expect(item(group(page, 'Fruit & vegetables · Frukt & grönt'), leek)).toBeVisible();
+	await expect(group(page, 'Not sorted yet')).toHaveCount(0);
+	expect(askedFor(await fakes.requests(gizmo))).toEqual({ sections: 1, names: 1 });
+
+	await page.getByLabel(`Section for ${gizmo}`).selectOption('Drinks');
+	await expect(item(group(page, 'Drinks · Dryck'), translated)).toBeVisible();
+	await page.reload();
+	await expect(item(group(page, 'Drinks · Dryck'), translated)).toBeVisible();
+	await expect(group(page, 'Other · Övrigt')).toHaveCount(0);
+	expect(askedFor(await fakes.requests(gizmo))).toEqual({ sections: 1, names: 1 });
+});
+
+test('opens while the model is down, and leaves the Swedish names alone for a while', async ({
+	page,
+	user,
+	db,
+	fakes
+}) => {
+	await db.setHeadcount(user.familyId, 4);
+	const gizmo = `gizmo ${user.familyId}`;
+	const soup = await db.insertRecipe(user.familyId, user.id, {
+		title: 'Soup',
+		servings: 4,
+		ingredients: [{ raw: gizmo }]
 	});
 	await db.planDish(user.familyId, soup, '2027-08-13', 'lunch');
 
-	// The model is down: the list opens all the same, and the next opening asks again.
+	// Down for both questions.
+	await fakes.queue(gizmo, { status: 503 });
 	await fakes.queue(gizmo, { status: 503 });
 	await makeList(page, ['Fri, Aug 13']);
-	await expect(group(page, 'Not sorted yet').getByRole('button')).toHaveText([gizmo, leek]);
-	await page.reload();
-	await expect(item(group(page, 'Other'), gizmo)).toBeVisible();
-	await expect(item(group(page, 'Fruit & vegetables'), leek)).toBeVisible();
-	await expect(group(page, 'Not sorted yet')).toHaveCount(0);
-	expect(await fakes.requests(gizmo)).toHaveLength(2);
+	await expect(item(group(page, 'Not sorted yet'), gizmo)).toBeVisible();
 
-	await page.getByLabel(`Section for ${gizmo}`).selectOption('Drinks');
-	await expect(item(group(page, 'Drinks'), gizmo)).toBeVisible();
+	// The next opening asks for the section again, but not for the name.
 	await page.reload();
-	await expect(item(group(page, 'Drinks'), gizmo)).toBeVisible();
-	await expect(group(page, 'Other')).toHaveCount(0);
-	expect(await fakes.requests(gizmo)).toHaveLength(2);
+	await expect(item(group(page, 'Other · Övrigt'), gizmo)).toBeVisible();
+	await page.getByLabel(`Section for ${gizmo}`).selectOption('Drinks');
+	await expect(item(group(page, 'Drinks · Dryck'), gizmo)).toBeVisible();
+	expect(askedFor(await fakes.requests(gizmo))).toEqual({ sections: 2, names: 1 });
+});
+
+test('an extra item stays when it cannot be translated, and gets its name later', async ({
+	page,
+	user,
+	db
+}) => {
+	await db.setHeadcount(user.familyId, 4);
+	await makeList(page, ['Fri, Aug 13']);
+
+	// No signal in the shop. The health check fails too, so an outage cover would show.
+	await page.route(/translate|api\/health/, (route) => route.abort());
+	const failed = page.waitForEvent('requestfailed', (request) =>
+		request.url().includes('translate')
+	);
+	await page.getByRole('button', { name: 'Add item' }).click();
+	await page.getByLabel('Item', { exact: true }).fill('Charcoal');
+	await page.getByLabel('Item', { exact: true }).press('Enter');
+	await failed;
+	await item(page, 'Charcoal').click();
+	await expect(item(page, 'Charcoal')).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.getByRole('alertdialog')).toHaveCount(0);
+
+	await page.unrouteAll();
+	await page.reload();
+	await expect(item(page, 'Charcoal · grillkol')).toHaveAttribute('aria-pressed', 'true');
 });
 
 test('without a camp day there is nothing to list: back to picking days', async ({

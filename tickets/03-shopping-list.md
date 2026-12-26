@@ -19,7 +19,8 @@ Turn the planned meals of the chosen camp days into one shopping list:
   and the contents are always computed from the planner (ticket 01), so changes to the plan show up
   straight away. Computed amounts can't be edited.
 - **Ticks and extra items stay on the device**, in the browser's storage, per selection of days.
-  They survive a reload but aren't shared with the family.
+  They survive a reload but aren't shared with the family. An extra item's text passes through the
+  server to be translated, but isn't saved there.
 - **Amounts** come from each planned recipe scaled to its portions (`portionsForDish` from
   ticket 01): `amount × portions / recipe.servings`. The main lines are scaled to the main
   portions; each diet group's variation contributes its own lines (`applyVariation`, swaps and
@@ -48,13 +49,17 @@ Turn the planned meals of the chosen camp days into one shopping list:
   - **By recipe**: a heading per planned meal, with only that meal's amounts. A recipe planned
     twice has two headings.
   - **Ticks are linked**: a combined line is ticked when each of its meals' lines is.
+- **Swedish names**: the camp is in Sweden, so each item and section shows its Swedish name next to
+  its own, in both orders, in print and in the CSV. The model gives an ingredient's name once and it
+  is saved per family; it can't be changed by hand. `≈` marks the closest product when Swedish shops
+  don't sell the item. The list waits at most 5 seconds and opens without the missing names.
 - **Extra items**: free text with an optional amount (free text, for example "10 loaves"). They can
   be ticked and removed.
 - **Output**:
   - **Check off in the app**, on a phone.
   - **Print**: the browser's print dialog, with no app chrome, reusing the print styles from
     ticket 02. Not a server-made PDF: the server doesn't know the extra items.
-  - **CSV**: a download with section or meal, item, amount, unit, ticked and recipes, in the
+  - **CSV**: a download with section or meal, item, Swedish name, amount, unit, ticked and recipes, in the
     order on screen, built in the browser for the
     same reason. It must open cleanly in Excel and Google Sheets (UTF-8 BOM, quoting).
 - **Pure aggregation module** in `src/lib/shared/camp/`. It takes planned dishes, recipes,
@@ -63,7 +68,8 @@ Turn the planned meals of the chosen camp days into one shopping list:
 
 ## Data model
 
-`ingredient_sections` (family, ingredient name, section). The list itself has no tables: ticks and
+`ingredient_sections` (family, ingredient name, section) and `ingredient_translations` (family,
+ingredient name, Swedish name). The list itself has no tables: ticks and
 extra items are in the browser's `localStorage`.
 
 ## Acceptance criteria
@@ -72,7 +78,8 @@ extra items are in the browser's `localStorage`.
       shopping link. Picking days works before hydration.
 - [ ] The list covers exactly the chosen days, gaps included. Without a chosen day the user is back
       at picking days.
-- [ ] A list can't be named or saved; only its ingredients' sections are stored on the server.
+- [ ] A list can't be named or saved; only its ingredients' sections and Swedish
+      names are stored on the server.
 - [ ] Each ingredient is sent to the model once, and a section picked by hand stays.
 - [ ] Totals are correct across several recipes, several days and diet-group variations, and
       they match the portions the recipe pages show.

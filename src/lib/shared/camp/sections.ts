@@ -39,6 +39,23 @@ const LABELS: Record<ShoppingSection, () => string> = {
 	other: m.shopping_section_other
 };
 
+/** The sections as a Swedish shop signs them. Not messages: Swedish isn't a language of the app. */
+export const SWEDISH_SECTIONS: Record<ShoppingSection, string> = {
+	produce: 'Frukt & grönt',
+	bakery: 'Bröd & bageri',
+	meat: 'Kött & fågel',
+	fish: 'Fisk & skaldjur',
+	dairy_eggs: 'Mejeri & ägg',
+	cheese_deli: 'Ost & chark',
+	vegetarian: 'Vegetariskt & veganskt',
+	pasta_rice_canned: 'Pasta, ris & konserver',
+	herbs_oils_sauces: 'Kryddor, oljor & såser',
+	baking_breakfast: 'Bakning & frukost',
+	frozen: 'Fryst',
+	drinks: 'Dryck',
+	other: 'Övrigt'
+};
+
 /** The section's name in the current language. */
 export function sectionLabel(section: ShoppingSection): string {
 	return LABELS[section]();

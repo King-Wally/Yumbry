@@ -277,6 +277,20 @@ export const ingredientSections = pgTable(
 	(t) => [primaryKey({ columns: [t.familyId, t.name] })]
 );
 
+// What an ingredient is called in a Swedish shop, asked of the model once. `name` is its nameKey;
+// `swedish` starts with "≈ " when it is only the closest product.
+export const ingredientTranslations = pgTable(
+	'ingredient_translations',
+	{
+		familyId: integer('family_id')
+			.notNull()
+			.references(() => families.id, { onDelete: 'cascade' }),
+		name: text('name').notNull(),
+		swedish: text('swedish').notNull()
+	},
+	(t) => [primaryKey({ columns: [t.familyId, t.name] })]
+);
+
 export const familiesRelations = relations(families, ({ many }) => ({
 	members: many(users),
 	recipes: many(recipes),

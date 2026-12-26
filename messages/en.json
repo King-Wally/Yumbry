@@ -464,6 +464,7 @@
 	"shopping_extra_remove": "Remove {item}",
 	"shopping_csv": "Download CSV",
 	"shopping_csv_item": "Item",
+	"shopping_csv_swedish": "Swedish",
 	"shopping_csv_amount": "Amount",
 	"shopping_csv_unit": "Unit",
 	"shopping_csv_ticked": "Ticked",

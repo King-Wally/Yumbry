@@ -1,8 +1,10 @@
 // The shopping list for some camp days, computed from the family's plan on every read. Nothing about
-// it is stored here but the ingredients' sections (#lib/server/camp/sections.ts): ticks and extra
-// items live in the browser (#lib/client/shopping-marks.ts).
+// it is stored here but the ingredients' sections (#lib/server/camp/sections.ts) and Swedish names
+// (#lib/server/camp/translations.ts): ticks and extra items live in the browser
+// (#lib/client/shopping-marks.ts).
 import { getCampSettings, getPlan, type PlannedDish } from '#lib/server/camp/camp.ts';
 import { sectionsFor } from '#lib/server/camp/sections.ts';
+import { swedishFor } from '#lib/server/camp/translations.ts';
 import { getRecipe } from '#lib/server/recipes/recipes.ts';
 import type { ShoppingSection } from '#lib/shared/camp/sections.ts';
 import {
@@ -27,6 +29,8 @@ export interface ShoppingContents {
 	/** Whether any dish is planned on the days. */
 	hasDishes: boolean;
 	groups: ShoppingGroup[];
+	/** What the lines are called in a Swedish shop, by `nameKey`; names without an answer are left out. */
+	swedish: Map<string, string>;
 }
 
 export async function getShoppingContents(
@@ -41,25 +45,27 @@ export async function getShoppingContents(
 	]);
 	const dishes = plan.filter((dish) => days.includes(dish.date));
 	const hasDishes = dishes.length > 0;
-	if (headcount === null) return { hasHeadcount: false, hasDishes, groups: [] };
+	if (headcount === null) {
+		return { hasHeadcount: false, hasDishes, groups: [], swedish: new Map() };
+	}
 
 	const recipes = await loadRecipes(familyId, dishes);
 	const linesOf = (some: PlannedDish[]) =>
 		buildShoppingList(some, recipes, headcount, dietGroups, context);
 	const lines = linesOf(dishes);
-	// In either order, so the sections are known by the time someone switches to them.
-	const sections = await sectionsFor(
-		familyId,
-		userId,
-		lines.map((line) => line.name)
-	);
+	const names = lines.map((line) => line.name);
+	const [sections, swedish] = await Promise.all([
+		// In either order, so the sections are known by the time someone switches to them.
+		sectionsFor(familyId, userId, names),
+		swedishFor(familyId, userId, names)
+	]);
 	const groups =
 		sort === 'section'
 			? groupBySection(lines, sections)
 			: dishes
 					.map((dish) => ({ dish, lines: linesOf([dish]) }))
 					.filter((group) => group.lines.length > 0);
-	return { hasHeadcount: true, hasDishes, groups };
+	return { hasHeadcount: true, hasDishes, groups, swedish };
 }
 
 async function loadRecipes(

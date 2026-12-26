@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { enhance } from '$app/forms';
+	import { onDestroy, untrack } from 'svelte';
+	import { deserialize, enhance } from '$app/forms';
 	import {
 		ArrowRightLeft,
 		FileSpreadsheet,
@@ -11,6 +12,7 @@
 	import { downloadBlob, shareOrDownloadFile } from '#lib/client/export-share.ts';
 	import { hydrated } from '#lib/client/hydrated.svelte.ts';
 	import { isStandalonePwa } from '#lib/client/install-platform.ts';
+	import { backgroundFetch } from '#lib/client/server-status.svelte.ts';
 	import { loadMarks, saveMarks, type ShoppingMarks } from '#lib/client/shopping-marks.ts';
 	import Card from '#lib/components/ui/Card.svelte';
 	import CardHeader from '#lib/components/ui/CardHeader.svelte';
@@ -22,9 +24,10 @@
 	import {
 		SHOPPING_SECTIONS,
 		sectionLabel,
+		SWEDISH_SECTIONS,
 		type ShoppingSection
 	} from '#lib/shared/camp/sections.ts';
-	import { tickKeys, toCsv, type ShoppingLine } from '#lib/shared/camp/shopping.ts';
+	import { nameKey, tickKeys, toCsv, type ShoppingLine } from '#lib/shared/camp/shopping.ts';
 	import { slotLabel } from '#lib/shared/camp/slots.ts';
 	import { parseIngredientLine } from '#lib/shared/recipe/ingredient-parser.ts';
 	import type { PageProps } from './$types';
@@ -90,7 +93,52 @@
 				{ text: name.trim(), amount: [amount, unit].filter(Boolean).join(' '), ticked: false }
 			]
 		});
+		void translateExtras();
 	}
+
+	/** The Swedish name to show next to `name`: none when it is the same word. */
+	function swedishName(name: string, swedish: string | undefined) {
+		return swedish && nameKey(swedish) !== nameKey(name) ? swedish : '';
+	}
+
+	let left = false;
+	onDestroy(() => (left = true));
+
+	/** Asks for the Swedish names the extra items lack. Silent when it fails: the next opening of the
+	 * list tries again. */
+	async function translateExtras() {
+		const untranslated = marks.extras.filter((extra) => extra.text && !extra.swedish);
+		// The action refuses more (MAX_TRANSLATED, #lib/server/ai/swedish.ts).
+		const names = [...new Set(untranslated.map((extra) => extra.text))].slice(0, 25);
+		if (names.length === 0 || !data.nutritionConfigured) return;
+		const key = marksKey;
+		const body = new FormData();
+		for (const name of names) body.append('name', name);
+		try {
+			const response = await backgroundFetch('?/translate', {
+				method: 'POST',
+				body,
+				headers: { 'x-sveltekit-action': 'true' }
+			});
+			const result = deserialize<{ swedish: Map<string, string> }, never>(await response.text());
+			// Another list's marks, or newer ones, may be in storage by now.
+			if (left || marksKey !== key || result.type !== 'success' || !result.data) return;
+			const { swedish } = result.data;
+			if (!marks.extras.some((extra) => !extra.swedish && swedish.has(extra.text))) return;
+			change({
+				extras: marks.extras.map((extra) =>
+					extra.swedish ? extra : { ...extra, swedish: swedish.get(extra.text) }
+				)
+			});
+		} catch {
+			// Offline, or not an answer of ours.
+		}
+	}
+
+	// An effect rather than onMount: the marks are read once the root layout has set `hydrated`.
+	$effect(() => {
+		if (hydrated.current && marksKey) untrack(() => void translateExtras());
+	});
 
 	const headingClass = 'break-after-avoid font-serif text-base font-bold text-stone-900';
 
@@ -103,6 +151,7 @@
 			[
 				bySection ? m.shopping_csv_section() : m.shopping_csv_meal(),
 				m.shopping_csv_item(),
+				m.shopping_csv_swedish(),
 				m.shopping_csv_amount(),
 				m.shopping_csv_unit(),
 				m.shopping_csv_ticked(),
@@ -110,8 +159,9 @@
 			],
 			...groups.flatMap((group) =>
 				group.lines.map((line) => [
-					group.title,
+					group.section ? `${group.title} · ${SWEDISH_SECTIONS[group.section]}` : group.title,
 					line.name,
+					swedishName(line.name, contents.swedish.get(nameKey(line.name))),
 					line.amount ?? '',
 					line.unit ?? '',
 					yes(isTicked(line)),
@@ -121,6 +171,7 @@
 			...marks.extras.map((extra) => [
 				m.shopping_extras(),
 				extra.text,
+				swedishName(extra.text, extra.swedish),
 				extra.amount,
 				'',
 				yes(extra.ticked),
@@ -134,7 +185,13 @@
 	}
 </script>
 
-{#snippet tick(ticked: boolean, amount: string, name: string, onclick: () => void)}
+{#snippet tick(
+	ticked: boolean,
+	amount: string,
+	name: string,
+	swedish: string | undefined,
+	onclick: () => void
+)}
 	<button
 		type="button"
 		aria-pressed={ticked}
@@ -150,6 +207,9 @@
 		<span class={['min-w-0', ticked && 'text-stone-400 line-through']}>
 			{#if amount}<span class="font-medium">{amount}</span>{/if}
 			{name}
+			{#if swedishName(name, swedish)}
+				<span lang="sv" class={[!ticked && 'text-stone-500']}>· {swedish}</span>
+			{/if}
 		</span>
 	</button>
 {/snippet}
@@ -241,7 +301,12 @@
 		<div class="space-y-6">
 			{#each groups as group (group.key)}
 				<section aria-labelledby="group-{group.key}">
-					<h3 id="group-{group.key}" class={headingClass}>{group.title}</h3>
+					<h3 id="group-{group.key}" class={headingClass}>
+						{group.title}
+						{#if group.section}
+							<span lang="sv" class="text-stone-500">· {SWEDISH_SECTIONS[group.section]}</span>
+						{/if}
+					</h3>
 					{#if group.unsorted}
 						<p class="text-[13px] text-stone-500 print:hidden">{m.shopping_unsorted_hint()}</p>
 					{/if}
@@ -253,6 +318,7 @@
 										isTicked(line),
 										[line.amount, line.unit].filter(Boolean).join(' '),
 										line.name,
+										contents.swedish.get(nameKey(line.name)),
 										() => toggleLine(line)
 									)}
 									{#if bySection}
@@ -275,7 +341,9 @@
 					<ul class="divide-y divide-stone-100">
 						{#each marks.extras as extra, i (i)}
 							<li class="flex break-inside-avoid items-start gap-1">
-								{@render tick(extra.ticked, extra.amount, extra.text, () => toggleExtra(i))}
+								{@render tick(extra.ticked, extra.amount, extra.text, extra.swedish, () =>
+									toggleExtra(i)
+								)}
 								<button
 									type="button"
 									aria-label={m.shopping_extra_remove({ item: extra.text })}

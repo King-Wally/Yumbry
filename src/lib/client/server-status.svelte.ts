@@ -23,6 +23,9 @@ type Fetch = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>
 // The fetch from before observeFetch() wrapped it, so the ping never reports on itself.
 let rawFetch: Fetch = (input, init) => fetch(input, init);
 
+/** A fetch whose failure never brings up the outage cover, for work nobody is waiting for. */
+export const backgroundFetch: Fetch = (input, init) => rawFetch(input, init);
+
 /** Asks the health endpoint whether the server answers. Never throws. */
 export async function pingServer(): Promise<boolean> {
 	try {

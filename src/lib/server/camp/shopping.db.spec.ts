@@ -20,6 +20,11 @@ vi.mock('#lib/server/db/index.ts', async () => {
 vi.mock('#lib/server/ai/sections.ts', () => ({
 	classifyIngredients: async (names: string[]) => new Map(names.map((name) => [name, 'produce']))
 }));
+vi.mock('#lib/server/ai/swedish.ts', () => ({
+	MAX_TRANSLATED: 50,
+	TRANSLATE_TIMEOUT_MS: 5000,
+	translateToSwedish: async (names: string[]) => new Map(names.map((name) => [name, `sv ${name}`]))
+}));
 
 const { addDish, getPlan, saveCampSettings } = await import('#lib/server/camp/camp.ts');
 const { getShoppingContents } = await import('#lib/server/camp/shopping.ts');
@@ -76,7 +81,8 @@ describeDb('shopping list service', () => {
 						}
 					]
 				}
-			]
+			],
+			swedish: new Map([['leeks', 'sv leeks']])
 		});
 	});
 
@@ -87,13 +93,14 @@ describeDb('shopping list service', () => {
 		await addDish(familyId, FRI, 'dinner', id);
 		await addDish(familyId, FRI, 'snack', await insertRecipe(familyId, { title: 'Surprise' }));
 
-		const { groups } = await contents([FRI], 'recipe');
+		const { groups, swedish } = await contents([FRI], 'recipe');
 		expect(
 			groups.map((g) => [g.dish?.title, g.dish?.slot, g.lines.map((l) => `${l.amount} ${l.unit}`)])
 		).toEqual([
 			['Soup', 'lunch', ['500 g']],
 			['Soup', 'dinner', ['500 g']]
 		]);
+		expect(swedish).toEqual(new Map([['leeks', 'sv leeks']]));
 	});
 
 	it('has no lines until the camp has a headcount', async () => {
@@ -101,7 +108,8 @@ describeDb('shopping list service', () => {
 		expect(await contents([FRI])).toEqual({
 			hasHeadcount: false,
 			hasDishes: true,
-			groups: []
+			groups: [],
+			swedish: new Map()
 		});
 	});
 
@@ -112,7 +120,8 @@ describeDb('shopping list service', () => {
 		expect(await contents([FRI])).toEqual({
 			hasHeadcount: true,
 			hasDishes: false,
-			groups: []
+			groups: [],
+			swedish: new Map()
 		});
 	});
 });

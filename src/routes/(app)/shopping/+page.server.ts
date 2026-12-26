@@ -1,9 +1,15 @@
 import { error, redirect } from '@sveltejs/kit';
 import { readerPreferences } from '#lib/server/ai/chat-action.ts';
+import {
+	MAX_TRANSLATED,
+	translateToSwedish,
+	TRANSLATE_TIMEOUT_MS
+} from '#lib/server/ai/swedish.ts';
 import { requireUser } from '#lib/server/auth/guards.ts';
 import { MAX_SECTION_NAME, setSection } from '#lib/server/camp/sections.ts';
 import { getShoppingContents } from '#lib/server/camp/shopping.ts';
 import { formString } from '#lib/server/http/form.ts';
+import { failKinded } from '#lib/server/http/kinded-errors.ts';
 import { CAMP_DAYS } from '#lib/shared/camp/dates.ts';
 import { isShoppingSection } from '#lib/shared/camp/sections.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -40,5 +46,24 @@ export const actions: Actions = {
 			error(400, 'Invalid section.');
 		}
 		await setSection(familyId, name, section);
+	},
+
+	/** The Swedish names of extra items, which only the browser keeps. */
+	translate: async (event) => {
+		const { user } = requireUser(event);
+		const names = (await event.request.formData()).getAll('name').map(String);
+		if (
+			names.length === 0 ||
+			names.length > MAX_TRANSLATED ||
+			names.some((name) => !name.trim() || name.length > MAX_SECTION_NAME)
+		) {
+			error(400, 'Invalid names.');
+		}
+		try {
+			const signal = AbortSignal.timeout(TRANSLATE_TIMEOUT_MS);
+			return { swedish: await translateToSwedish(names, user.id, signal) };
+		} catch (err) {
+			return failKinded(err);
+		}
 	}
 };

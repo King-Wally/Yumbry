@@ -44,3 +44,10 @@ export const SECTION_OF_WORD: Record<string, string> = {
 	onion: 'produce',
 	salt: 'herbs_oils_sauces'
 };
+
+/** The Swedish name of an item, by a lowercase word in it; an item with none gets no answer. */
+export const SWEDISH_OF_WORD: Record<string, string> = {
+	charcoal: 'grillkol',
+	gizmo: '≈ manick',
+	onion: 'gul lök'
+};

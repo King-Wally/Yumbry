@@ -5,6 +5,8 @@ export interface ShoppingExtra {
 	/** Free text ("2 rolls"), or empty. */
 	amount: string;
 	ticked: boolean;
+	/** What a Swedish shop calls it, once the server has answered. */
+	swedish?: string;
 }
 
 export interface ShoppingMarks {

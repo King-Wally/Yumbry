@@ -58,7 +58,7 @@ use with care. List the stored photos with `docker compose exec app ls -R /app/u
 | `APP_PORT`, `POSTGRES_PORT`                                                                     | Host ports (defaults 3000 and 5432).                                 |
 | `COOKIE_SECURE`                                                                                 | `true` behind HTTPS. Leave unset on plain HTTP, or logins break.     |
 | `OPENROUTER_API_KEY`                                                                            | The AI assistant: create and improve with AI, photo import.          |
-| `GEMINI_API_KEY`                                                                                | AI nutrition estimates, shopping list sections.                      |
+| `GEMINI_API_KEY`                                                                                | AI nutrition estimates, shopping list sections and Swedish names.    |
 | `AI_MODEL_*`, `AI_MONTHLY_BUDGET_USD`, `AI_USER_DAILY_BUDGET_USD`, `GEMINI_DAILY_REQUEST_LIMIT` | Which models the assistant uses, and what it may spend.              |
 | `RESEND_API_KEY`, `EMAIL_FROM`                                                                  | "Forgot your password?" emails.                                      |
 | `BROWSER_CDP_URL`, `BROWSER_TIMEZONE`, `BROWSER_LOCALE`                                         | The browser fallback for URL import (on by default under Compose).   |

@@ -464,6 +464,7 @@
 	"shopping_extra_remove": "Quitar {item}",
 	"shopping_csv": "Descargar CSV",
 	"shopping_csv_item": "Artículo",
+	"shopping_csv_swedish": "Sueco",
 	"shopping_csv_amount": "Cantidad",
 	"shopping_csv_unit": "Unidad",
 	"shopping_csv_ticked": "Marcado",
