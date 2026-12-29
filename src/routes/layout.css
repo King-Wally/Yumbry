@@ -65,6 +65,49 @@ body {
 	}
 }
 
+/* PopoverMenu.svelte: the menu grows from the top while fading, and back. The closed state must not set
+   `display`, or the browser's own rule can't hide it. */
+.popover-menu {
+	/* The clipped panel would otherwise shrink to the space beside the anchor, cutting off its items. */
+	width: max-content;
+	grid-template-rows: 0fr;
+	opacity: 0;
+	transition:
+		grid-template-rows 200ms ease-out,
+		opacity 200ms ease-out,
+		display 200ms allow-discrete,
+		overlay 200ms allow-discrete;
+}
+
+.popover-menu:popover-open {
+	display: grid;
+	grid-template-rows: 1fr;
+	opacity: 1;
+}
+
+@starting-style {
+	.popover-menu:popover-open {
+		grid-template-rows: 0fr;
+		opacity: 0;
+	}
+}
+
+.popover-menu > * {
+	min-height: 0;
+	overflow: hidden;
+}
+
+/* Inside the item, where the panel's clipping can't cut it off. */
+.popover-menu :focus-visible {
+	outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.popover-menu {
+		transition: none;
+	}
+}
+
 /* Button loading state (Button.svelte): an arc spinner pops in before the label. The button stays at
    full opacity, since it is busy rather than unavailable. Reduced motion keeps a slow spinner. */
 button.btn-loading:disabled {

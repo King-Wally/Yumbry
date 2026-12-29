@@ -73,6 +73,7 @@
 	bind:this={panelEl}
 	id={panelId}
 	popover="auto"
+	class="popover-menu"
 	ontoggle={sync}
 	onclick={close}
 	style:position-anchor={anchorName}

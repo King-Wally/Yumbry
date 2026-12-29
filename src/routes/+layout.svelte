@@ -106,7 +106,7 @@
 								</PopoverMenu>
 								<PopoverMenu
 									label={m.nav_profile()}
-									triggerClass="rounded-full border border-gray-300 p-1.5 transition hover:bg-stone-100 hover:text-clay data-[state=open]:bg-stone-100 data-[state=open]:text-clay"
+									triggerClass="rounded-full border border-stone-300 p-1.5 transition hover:bg-stone-100 hover:text-clay data-[state=open]:bg-stone-100 data-[state=open]:text-clay"
 									panelClass="rounded-md border border-stone-200 bg-white text-nowrap shadow-lg"
 									align="end"
 								>

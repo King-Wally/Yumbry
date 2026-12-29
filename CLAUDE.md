@@ -441,7 +441,8 @@ password?" otherwise, and `sendResetPassword` is a silent no-op). The link is
 - Components live in `src/lib/components/<group>/`, one file each (groups under "Source
   layout"). bits-ui is used only for `Dialog`
   (`Dialog.svelte`, `ConfirmDialog.svelte`, which can post a form action itself). Menus are
-  `PopoverMenu.svelte` (native `popover` with CSS anchor positioning). List reordering (pointer
+  `PopoverMenu.svelte` (native `popover` with CSS anchor positioning, sliding open and closed
+  through `.popover-menu` in `layout.css`). List reordering (pointer
   and keyboard, with translated announcements via `setAriaStrings`) is svelte-dnd-action's
   `dragHandleZone` in `ReorderableListEditor.svelte`; its handles must not be `<button>`s, whose
   keys the library ignores. Icons from `@lucide/svelte`.

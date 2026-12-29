@@ -208,7 +208,7 @@ picked language survive a locale switch), so the page keys its own markup. -->
 								<span class="rounded-md bg-clay/90 px-3 py-1.5 text-white">
 									{m.nav_add_recipe()}
 								</span>
-								<span class="rounded-full border border-gray-300 p-1.5 text-stone-600">
+								<span class="rounded-full border border-stone-300 p-1.5 text-stone-600">
 									<CircleUser size={20} />
 								</span>
 							</div>

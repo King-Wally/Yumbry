@@ -52,9 +52,9 @@
 <div class="flex items-center gap-2">
 	<div
 		class={[
-			'relative h-8 shrink-0 overflow-hidden rounded-full border transition-[width,background-color,border-color,box-shadow] duration-200 ease-out',
+			'relative h-8 shrink-0 overflow-hidden rounded-full border transition-[width,background-color,border-color] duration-200 ease-out',
 			adding
-				? 'border-clay bg-white shadow-[0_0_0_3px] shadow-clay/20'
+				? 'border-clay bg-white'
 				: 'border-dashed border-stone-400 bg-transparent hover:border-clay'
 		]}
 		style:width="{adding ? 200 : collapsedWidth}px"
