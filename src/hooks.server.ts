@@ -10,12 +10,15 @@ import {
 import { cookieName, getTextDirection } from '#lib/paraglide/runtime.js';
 import { paraglideMiddleware } from '#lib/paraglide/server.js';
 import { CLIENT_ADDRESS_HEADER } from '#lib/server/http/client-address.ts';
+import { assertModelsConfigured } from '#lib/server/ai/provider.ts';
 import { rememberSessionLocale, setLocaleCookie } from '#lib/server/http/locale.ts';
 import { handleSecurityHeaders } from '#lib/server/http/security-headers.ts';
 import { sweepOrphanedFamilies } from '#lib/server/family/family.ts';
 
 export const init: ServerInit = () => {
 	if (building) return;
+	// Here rather than in env.ts, whose validators can't see whether the API key is set.
+	assertModelsConfigured();
 	// Not awaited: an unreachable database must not hold up the first request.
 	sweepOrphanedFamilies()
 		.then((count) => {

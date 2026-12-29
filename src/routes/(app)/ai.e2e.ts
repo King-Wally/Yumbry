@@ -27,6 +27,13 @@ async function sendChat(page: Page, placeholder: string, text: string): Promise<
 	await page.getByRole('button', { name: 'Send' }).click();
 }
 
+/** Whether each request about `key`, in order, carried the recipe the fake web search finds. */
+async function webRecipesSent(fakes: FakesClient, key: string): Promise<boolean[]> {
+	return (await fakes.requests(key)).map((request) =>
+		JSON.stringify(request.body).includes('Fluffy Fixture Pancakes')
+	);
+}
+
 const createPrompt = (page: Page, text: string) =>
 	sendChat(page, "Tell the AI what you'd like to cook", text);
 const changePrompt = (page: Page, text: string) =>
@@ -87,7 +94,10 @@ test.describe('Create with AI', () => {
 		await expect(previewTitle(page, 'Mushroom Risotto')).toBeVisible();
 
 		const models = (await fakes.requests(key)).map((request) => request.model);
-		expect(models).toEqual([MODELS.big, MODELS.medium]);
+		// Only the turn that writes the recipe from nothing searches the web. The medium model writes
+		// its query first.
+		expect(models).toEqual([MODELS.medium, MODELS.big, MODELS.medium]);
+		expect(await webRecipesSent(fakes, key)).toEqual([false, true, false]);
 
 		await save.click();
 		await expect(page).toHaveURL('/recipes/new');
@@ -149,6 +159,8 @@ test.describe('Create with AI', () => {
 		await createPrompt(page, `try again ${key}`);
 		await expect(previewTitle(page, 'Second Try Stew')).toBeVisible();
 		await expect(page.getByText(/AI provider/i)).toBeHidden();
+		// Each try writes a query, then asks for the recipe.
+		expect(await webRecipesSent(fakes, key)).toEqual([false, true, false, true]);
 	});
 });
 
@@ -187,6 +199,7 @@ test.describe('Improve with AI', () => {
 
 		const [request] = await fakes.requests(key);
 		expect(request.model).toBe(MODELS.medium);
+		expect(await webRecipesSent(fakes, key)).toEqual([false]);
 		expect(JSON.stringify(request.body)).toContain(title);
 		expect(JSON.stringify(request.body)).toContain('red lentils');
 		// The model reads the family's notes, from the server rather than the page.

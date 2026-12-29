@@ -60,6 +60,7 @@ use with care. List the stored photos with `docker compose exec app ls -R /app/u
 | `OPENROUTER_API_KEY`                                                                            | The AI assistant: create and improve with AI, photo import.          |
 | `GEMINI_API_KEY`                                                                                | AI nutrition estimates.                                              |
 | `AI_MODEL_*`, `AI_MONTHLY_BUDGET_USD`, `AI_USER_DAILY_BUDGET_USD`, `GEMINI_DAILY_REQUEST_LIMIT` | Which models the assistant uses, and what it may spend.              |
+| `SEARXNG_URL`                                                                                   | Web search for new AI recipes (on by default under Compose).         |
 | `RESEND_API_KEY`, `EMAIL_FROM`                                                                  | "Forgot your password?" emails.                                      |
 | `BROWSER_CDP_URL`, `BROWSER_TIMEZONE`, `BROWSER_LOCALE`                                         | The browser fallback for URL import (on by default under Compose).   |
 
@@ -73,6 +74,18 @@ resets, and each user also has a daily cap. Every user can see what's left on th
 the `AI_MONTHLY_BUDGET_USD` block in `.env.example`, and set the same limit on the OpenRouter key
 itself as a backstop. Nutrition estimates use Google Gemini directly (`GEMINI_API_KEY`) and are
 capped per day by request count.
+
+The models have no defaults: with `OPENROUTER_API_KEY` set, the app only starts when `AI_MODEL_BIG`,
+`AI_MODEL_MEDIUM` and `AI_MODEL_IMAGE` are set too, and `GEMINI_API_KEY` needs `AI_MODEL_SMALL`.
+`.env.example` has working values.
+
+For a new recipe, the assistant first searches the web and gives the model a few published recipes to
+read. The medium model writes the search query, which costs a fraction of a cent. The search itself
+is free and runs on your own server, in the SearXNG container that starts with the stack. The query,
+based on what the cook typed, does go to public search engines from your server's IP address. If the
+search finds nothing or the engines block it, the model writes the recipe without it. Set
+`SEARXNG_URL` to an empty value to turn it off, and run `docker compose pull searxng` now and then,
+since old versions stop working.
 
 ## Importing a recipe
 
@@ -136,6 +149,10 @@ browser fallback without the full stack, run
 `docker run --rm -p 127.0.0.1:9222:9222 cloakhq/cloakbrowser:0.5.11 cloakserve` and set
 `BROWSER_CDP_URL=http://127.0.0.1:9222` (on macOS also `BROWSER_PROXY_HOST=host.docker.internal`).
 
+To try the assistant's web search, run
+`docker run --rm -p 127.0.0.1:8888:8080 -v "$PWD/deploy/searxng/settings.yml:/etc/searxng/settings.yml:ro" searxng/searxng`
+and set `SEARXNG_URL=http://127.0.0.1:8888`.
+
 To run the production build locally: `bun run build`, then `bun run start` (it needs `ORIGIN` and
 `PORT`, for example `ORIGIN=http://localhost:3000 PORT=3000 bun run start`).
 
@@ -167,7 +184,7 @@ TEST_DATABASE_URL=postgres://yumbry:changeme@localhost:5432/yumbry_test bun run 
 
 The end-to-end suite (`*.e2e.ts` files next to the routes they cover, shared helpers and fakes in
 [`src/e2e/`](src/e2e/README.md)) drives the production build in a real browser, with fakes standing
-in for OpenRouter, Gemini, Resend and recipe websites. See [`src/e2e/README.md`](src/e2e/README.md).
+in for OpenRouter, Gemini, SearXNG, Resend and recipe websites. See [`src/e2e/README.md`](src/e2e/README.md).
 
 ### Database migrations
 

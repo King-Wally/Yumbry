@@ -39,7 +39,7 @@ Playwright then starts five processes:
 
 | Process       | Port | What it is                                                                       |
 | ------------- | ---- | -------------------------------------------------------------------------------- |
-| fakes         | 4100 | `src/e2e/fakes/server.ts`: OpenRouter, Gemini, Resend and recipe websites        |
+| fakes         | 4100 | `src/e2e/fakes/server.ts`: OpenRouter, Gemini, SearXNG, Resend, recipe websites  |
 | browser       | 4200 | `src/e2e/scripts/cdp-browser.ts`: CloakBrowser over CDP, the URL-import fallback |
 | full app      | 3100 | The production build with AI and email pointed at the fakes                      |
 | minimal app   | 3101 | The same build with no AI, email or browser (`*.minimal.e2e.ts` only)            |

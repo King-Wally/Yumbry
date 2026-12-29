@@ -45,6 +45,8 @@ function appEnv(opts: AppOptions) {
 		AI_MONTHLY_BUDGET_USD: '100000',
 		AI_USER_DAILY_BUDGET_USD: String(USER_DAILY_BUDGET_USD),
 
+		SEARXNG_URL: opts.ai ? `${env.fakesUrl}/searxng` : '',
+
 		RESEND_API_KEY: opts.email ? 're_e2e_dummy_key' : '',
 		RESEND_BASE_URL: `${env.fakesUrl}/resend`,
 		EMAIL_FROM: opts.email ? 'Yumbry <no-reply@e2e.test>' : '',

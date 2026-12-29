@@ -1,6 +1,7 @@
 // One local HTTP server standing in for every external service the app talks to:
 //   /openrouter/chat/completions, /gemini/chat/completions  — OpenAI-compatible LLM endpoints
 //   /resend/emails                                           — Resend's send-email endpoint
+//   /searxng/search                                          — SearXNG, always finding one recipe page
 //   /sites/<file>                                            — recipe pages for URL import
 //   /sites/challenge/<file>                                  — the same, behind a JS bot challenge
 //   /__control/*                                             — lets specs script and inspect it
@@ -71,7 +72,7 @@ function takeQueued(raw: string): QueuedResponse | undefined {
 }
 
 function handleCompletion(backend: Backend, raw: string, res: http.ServerResponse): void {
-	let body: { model?: string } = {};
+	let body: { model?: string; response_format?: { json_schema?: { name?: string } } } = {};
 	try {
 		body = JSON.parse(raw);
 	} catch {
@@ -80,14 +81,19 @@ function handleCompletion(backend: Backend, raw: string, res: http.ServerRespons
 	const model = body.model ?? 'unknown';
 	requests.push({ backend, model, body, raw });
 
-	const queued = takeQueued(raw);
+	// The web search query is asked for just before a new recipe, in the same words. It never takes a
+	// queued response: that one is for the recipe.
+	const isSearchQuery = body.response_format?.json_schema?.name === 'recipe_search_query';
+	const queued = isSearchQuery ? undefined : takeQueued(raw);
 	const status = queued?.status ?? 200;
 	if (status !== 200) {
 		sendJson(res, status, { error: { message: `fake ${backend} failure`, code: status } });
 		return;
 	}
 
-	const content = queued?.content ?? defaultContent(backend);
+	const content = isSearchQuery
+		? { query: 'pancake recipe', language: 'en' }
+		: (queued?.content ?? defaultContent(backend));
 	sendJson(res, 200, {
 		id: `fake-${requests.length}`,
 		object: 'chat.completion',
@@ -215,6 +221,9 @@ const server = http.createServer(async (req, res) => {
 			return handleCompletion(backend, raw, res);
 		}
 		if (method === 'POST' && url.pathname === '/resend/emails') return handleEmail(raw, res);
+		if (method === 'GET' && url.pathname === '/searxng/search') {
+			return sendJson(res, 200, { results: [{ url: `${url.origin}/sites/pancakes.html` }] });
+		}
 		if (method === 'GET' && url.pathname.startsWith('/sites/challenge/')) {
 			return handleChallengeSite(url.pathname.slice('/sites/challenge/'.length), req, res);
 		}

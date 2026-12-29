@@ -29,9 +29,44 @@ vi.mock('$app/env/private', () => {
 // The usage ledger is a database write; these tests only look at what would be written.
 vi.mock('#lib/server/ai/budget.ts', () => ({ recordAiUsage }));
 
-const { chatWithAi } = await import('#lib/server/ai/provider.ts');
+const { assertModelsConfigured, chatWithAi } = await import('#lib/server/ai/provider.ts');
 
 const USER_ID = 'user-1';
+
+const MODELS = {
+	AI_MODEL_BIG: 'vendor/big-model',
+	AI_MODEL_MEDIUM: 'vendor/medium-model',
+	AI_MODEL_SMALL: 'small-model',
+	AI_MODEL_IMAGE: 'vendor/image-model'
+};
+
+function clearAiEnv(): void {
+	for (const name of Object.keys(env)) delete env[name];
+}
+
+describe('assertModelsConfigured', () => {
+	afterEach(clearAiEnv);
+
+	it('needs no models without an API key', () => {
+		expect(assertModelsConfigured).not.toThrow();
+	});
+
+	it('names every model missing for the keys that are set', () => {
+		env.OPENROUTER_API_KEY = 'key';
+		env.AI_MODEL_BIG = MODELS.AI_MODEL_BIG;
+		env.AI_MODEL_MEDIUM = ' ';
+		expect(assertModelsConfigured).toThrow(/: AI_MODEL_MEDIUM, AI_MODEL_IMAGE\./);
+
+		clearAiEnv();
+		env.GEMINI_API_KEY = 'key';
+		expect(assertModelsConfigured).toThrow(/: AI_MODEL_SMALL\./);
+	});
+
+	it('accepts both keys with all their models', () => {
+		Object.assign(env, MODELS, { OPENROUTER_API_KEY: 'key', GEMINI_API_KEY: 'key' });
+		expect(assertModelsConfigured).not.toThrow();
+	});
+});
 
 function jsonResponse(body: unknown, status = 200): Response {
 	return new Response(JSON.stringify(body), {
@@ -41,10 +76,6 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe('chatWithAi', () => {
-	function clearAiEnv(): void {
-		for (const name of Object.keys(env)) delete env[name];
-	}
-
 	function okFetch() {
 		// A Response body can only be read once, so hand each call a fresh one.
 		const fetchMock = vi
@@ -61,6 +92,7 @@ describe('chatWithAi', () => {
 	beforeEach(() => {
 		recordAiUsage.mockClear();
 		clearAiEnv();
+		Object.assign(env, MODELS);
 		env.OPENROUTER_API_KEY = 'test-openrouter-key';
 		env.GEMINI_API_KEY = 'test-gemini-key';
 	});
@@ -96,7 +128,7 @@ describe('chatWithAi', () => {
 		expect(reply).toBe('Here is a recipe.');
 	});
 
-	it('calls OpenRouter with the medium tier’s default model, messages and JSON schema', async () => {
+	it('calls OpenRouter with the medium tier’s model, messages and JSON schema', async () => {
 		const fetchMock = vi
 			.fn()
 			.mockResolvedValue(jsonResponse({ choices: [{ message: { content: 'ok' } }] }));
@@ -114,29 +146,49 @@ describe('chatWithAi', () => {
 		);
 		const body = JSON.parse(fetchMock.mock.calls[0][1].body);
 		expect(body).toMatchObject({
-			model: 'google/gemini-3.5-flash-lite',
+			model: MODELS.AI_MODEL_MEDIUM,
 			response_format: { type: 'json_schema', json_schema: { name: 'recipe_chat_turn' } }
 		});
 	});
 
 	it.each([
-		['big', 'google/gemini-3.6-flash'],
-		['medium', 'google/gemini-3.5-flash-lite'],
-		['small', 'gemini-3.5-flash-lite'],
-		['image', 'google/gemini-3.6-flash']
-	] as const)(
-		'resolves the %s tier from its own AI_MODEL_* var or default',
-		async (tier, fallback) => {
-			const fetchMock = okFetch();
+		['big', 'AI_MODEL_BIG'],
+		['medium', 'AI_MODEL_MEDIUM'],
+		['small', 'AI_MODEL_SMALL'],
+		['image', 'AI_MODEL_IMAGE']
+	] as const)('resolves the %s tier from %s alone', async (tier, name) => {
+		const fetchMock = okFetch();
 
-			await chatWithAi([{ role: 'user', content: 'hi' }], { userId: USER_ID, tier });
-			expect(bodyOf(fetchMock, 0).model).toBe(fallback);
+		await chatWithAi([{ role: 'user', content: 'hi' }], { userId: USER_ID, tier });
+		expect(bodyOf(fetchMock).model).toBe(MODELS[name]);
 
-			env[`AI_MODEL_${tier.toUpperCase()}`] = `vendor/${tier}-model`;
-			await chatWithAi([{ role: 'user', content: 'hi' }], { userId: USER_ID, tier });
-			expect(bodyOf(fetchMock, 1).model).toBe(`vendor/${tier}-model`);
-		}
-	);
+		delete env[name];
+		await expect(
+			chatWithAi([{ role: 'user', content: 'hi' }], { userId: USER_ID, tier })
+		).rejects.toMatchObject({ kind: 'not_configured' });
+		expect(fetchMock).toHaveBeenCalledTimes(1);
+	});
+
+	it('gives up when the caller’s signal aborts, without logging a provider error', async () => {
+		const logged = vi.spyOn(console, 'error').mockImplementation(() => {});
+		vi.stubGlobal(
+			'fetch',
+			vi.fn(
+				(_url: string, init: RequestInit) =>
+					new Promise((_, reject) => {
+						init.signal!.addEventListener('abort', () => reject(init.signal!.reason));
+					})
+			)
+		);
+
+		await expect(
+			chatWithAi([{ role: 'user', content: 'hi' }], {
+				userId: USER_ID,
+				signal: AbortSignal.timeout(10)
+			})
+		).rejects.toMatchObject({ kind: 'unreachable' });
+		expect(logged).not.toHaveBeenCalled();
+	});
 
 	it('leaves provider routing to OpenRouter’s defaults', async () => {
 		const fetchMock = okFetch();
@@ -158,7 +210,7 @@ describe('chatWithAi', () => {
 			expect.objectContaining({ method: 'POST' })
 		);
 		const body = bodyOf(fetchMock);
-		expect(body.model).toBe('gemini-3.5-flash-lite');
+		expect(body.model).toBe(MODELS.AI_MODEL_SMALL);
 		expect(body.models).toBeUndefined();
 		expect(body.provider).toBeUndefined();
 		expect(body.reasoning).toBeUndefined();
@@ -437,7 +489,7 @@ describe('chatWithAi', () => {
 			expect(recordAiUsage).toHaveBeenCalledWith(
 				expect.objectContaining({
 					backend: 'gemini',
-					model: 'gemini-3.5-flash-lite',
+					model: MODELS.AI_MODEL_SMALL,
 					requestCount: 1
 				})
 			);

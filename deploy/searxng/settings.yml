@@ -1,0 +1,11 @@
+# SearXNG finds recipe pages for the AI assistant (src/lib/server/ai/web-recipes.ts).
+use_default_settings: true
+
+server:
+  # SearXNG refuses to start with its default key. Only the app can reach this instance, so the
+  # value protects nothing.
+  secret_key: internal-only
+
+search:
+  # JSON is off by default, and the app needs it.
+  formats: [html, json]

@@ -1,4 +1,4 @@
-import OpenAI, { APIConnectionError, APIError } from 'openai';
+import OpenAI, { APIConnectionError, APIError, APIUserAbortError } from 'openai';
 import type {
 	ChatCompletion as OpenAIChatCompletion,
 	ChatCompletionCreateParamsNonStreaming
@@ -40,14 +40,6 @@ const TIER_BACKEND: Record<AiModelTier, AiBackendName> = {
 
 const BACKEND_LABEL: Record<AiBackendName, string> = { openrouter: 'OpenRouter', gemini: 'Gemini' };
 
-const DEFAULT_MODELS: Record<AiModelTier, string> = {
-	big: 'google/gemini-3.6-flash',
-	medium: 'google/gemini-3.5-flash-lite',
-	// A Gemini API model id (no `google/` vendor prefix), since this tier bypasses OpenRouter.
-	small: 'gemini-3.5-flash-lite',
-	image: 'google/gemini-3.6-flash'
-};
-
 type ReasoningEffort = 'max' | 'high' | 'medium' | 'low';
 
 // Writing a recipe from nothing and reading one off a photo get the most thinking; edits to a draft
@@ -64,8 +56,9 @@ interface TierConfig {
 	reasoningEffort?: ReasoningEffort;
 }
 
-// Every key, URL and model is read at call time, not import time, so the app boots without any of
-// them: self-hosters who don't want the assistant needn't configure it.
+// Every key, URL and model is read at call time, not import time. Self-hosters who don't want the
+// assistant needn't configure any of them; a key without its models stops the server at start-up
+// (`assertModelsConfigured`).
 function configuredModel(tier: AiModelTier): string | undefined {
 	const models = {
 		big: AI_MODEL_BIG,
@@ -76,10 +69,28 @@ function configuredModel(tier: AiModelTier): string | undefined {
 	return models[tier]?.trim() || undefined;
 }
 
+const modelVariable = (tier: AiModelTier) => `AI_MODEL_${tier.toUpperCase()}`;
+
+/** Throws when a backend has its API key but a tier it serves has no model. Run at start-up. */
+export function assertModelsConfigured(): void {
+	const keys: Record<AiBackendName, string | undefined> = {
+		openrouter: OPENROUTER_API_KEY,
+		gemini: GEMINI_API_KEY
+	};
+	const missing = (Object.keys(TIER_BACKEND) as AiModelTier[])
+		.filter((tier) => keys[TIER_BACKEND[tier]] && !configuredModel(tier))
+		.map(modelVariable);
+	if (missing.length > 0) {
+		throw new Error(`Must be set when their API key is: ${missing.join(', ')}. See .env.example.`);
+	}
+}
+
 function resolveTierConfig(tier: AiModelTier): TierConfig {
+	const model = configuredModel(tier);
+	if (!model) throw new AiProviderError(`${modelVariable(tier)} is not set.`, 'not_configured');
 	return {
 		backend: TIER_BACKEND[tier],
-		model: configuredModel(tier) ?? DEFAULT_MODELS[tier],
+		model,
 		reasoningEffort: REASONING_EFFORT[tier]
 	};
 }
@@ -134,6 +145,10 @@ function createClient(backend: AiBackendName, apiKey: string): OpenAI {
 // and text (a 503 "model overloaded", say) are only visible in the server log.
 function toAiProviderError(err: unknown, backend: AiBackendName): AiProviderError {
 	const label = BACKEND_LABEL[backend];
+	// The caller's own signal, not a provider failure. It is an APIError too, so it goes first.
+	if (err instanceof APIUserAbortError) {
+		return new AiProviderError(`Gave up waiting for ${label}.`, 'unreachable', err);
+	}
 	if (err instanceof APIConnectionError) {
 		console.error(`[ai-provider] connection to ${label} failed: ${err.message}`);
 		return new AiProviderError(`Could not reach ${label}.`, 'unreachable', err);
@@ -174,6 +189,8 @@ type ChatOptions = {
 	userId: string;
 	jsonSchema?: AiJsonSchemaFormat;
 	sampling?: AiSamplingParams;
+	/** Gives up on the call, downgrade retries included. */
+	signal?: AbortSignal;
 };
 
 // OpenRouter adds `cost` to the standard usage block.
@@ -254,12 +271,15 @@ async function runCompletion(
 	let requestCount = 0;
 	const create: CreateCompletion = (responseFormat, withSampling) => {
 		requestCount++;
-		return client.chat.completions.create({
-			...routingBody(config),
-			messages,
-			...(responseFormat ? { response_format: responseFormat } : {}),
-			...(withSampling ? samplingBody(options.sampling) : {})
-		} as ChatCompletionCreateParamsNonStreaming) as Promise<ChatCompletion>;
+		return client.chat.completions.create(
+			{
+				...routingBody(config),
+				messages,
+				...(responseFormat ? { response_format: responseFormat } : {}),
+				...(withSampling ? samplingBody(options.sampling) : {})
+			} as ChatCompletionCreateParamsNonStreaming,
+			{ signal: options.signal }
+		) as Promise<ChatCompletion>;
 	};
 
 	let response: ChatCompletion | undefined;

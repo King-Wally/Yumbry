@@ -89,7 +89,7 @@ src/lib/
 ├── shared/        framework-free, used by both sides
 │   ├── ai/  i18n/  recipe/  units/
 ├── server/        server-only
-│   ├── ai/            provider, budget, errors, chat and nutrition actions
+│   ├── ai/            provider, budget, errors, web recipes, chat and nutrition actions
 │   ├── auth/          better-auth config, guards, login/register forms, return-to, reset email
 │   ├── db/            Drizzle client, schemas, test-database helper
 │   ├── family/        family service, account deletion, errors
@@ -353,13 +353,15 @@ negotiable:
 
 `#lib/server/ai/provider.ts`: `chatWithAi(messages, { userId, tier, jsonSchema?, sampling? })` talks to
 OpenRouter through the `openai` SDK (OpenAI-compatible chat completions). Keys and models are read
-at call time, so the app boots without them; a missing key throws `AiProviderError` `not_configured`
+at call time, so the app boots without AI; a missing key throws `AiProviderError` `not_configured`
 (503), and SDK failures normalise to `unreachable` | `bad_status` | `malformed_response`
 (`#lib/server/ai/errors.ts`). It writes the usage ledger row itself.
 
-Four tiers, each reading only `AI_MODEL_<TIER>` (defaults in `DEFAULT_MODELS`): `big` only for the
-first turn of a recipe written from scratch (create mode, turn 1, `chatTier`), `medium` for every
-other chat turn, `small` for nutrition, `image` (vision-capable) for photo import. No fallback model
+Four tiers, each reading only `AI_MODEL_<TIER>`. The code holds no default models: `init` calls
+`assertModelsConfigured`, which stops the server when `OPENROUTER_API_KEY` is set without the `big`,
+`medium` and `image` models, or `GEMINI_API_KEY` without `small`. `big` is only for the first turn of
+a recipe written from scratch (create mode, turn 1, `chatTier`), `medium` for every other chat turn
+and the web search query, `small` for nutrition, `image` (vision-capable) for photo import. No fallback model
 and no `provider` field are sent; OpenRouter's default routing applies. When an endpoint rejects the
 request shape (400/422), `requestCompletion` retries with less asked of it: `json_schema` →
 `json_object` → `json_object` without sampling.
@@ -383,7 +385,12 @@ Where it is used:
   `?/chat` and `?/review` (`#lib/server/ai/chat-action.ts`). `chatWithAi` answers in one piece, so
   a turn is a form action: the page posts the transcript and current draft as hidden JSON each turn
   (validated by `#lib/server/ai/chat-schema.ts`) and gets the whole next state back. The mode comes from the
-  route, never from the client. Prompt building and envelope parsing live in
+  route, never from the client. While a new recipe has no ingredients yet, `findWebRecipes`
+  (`#lib/server/ai/web-recipes.ts`) has the `medium` tier write a search query and pick its language
+  (`#lib/shared/ai/search-query.ts`; after 3 s or a failure it uses the cook's own words), searches
+  SearXNG (`SEARXNG_URL`), reads the top pages through `safeFetchHtml` and puts the first four JSON-LD
+  recipes to arrive in the prompt. It never throws: a failed search only means the model writes
+  without them. Edits don't search. Prompt building and envelope parsing live in
   `#lib/shared/ai/recipe-draft.ts`. Saving goes through the recipe form via the draft hand-off.
 - **Photo import** (`/import/photo`): rate limit, budget, `checkPhotoFile`, `prepareImageForModel`,
   `image` tier, draft hand-off.
@@ -470,7 +477,8 @@ defaults: `NODE_ENV=production`, `PORT=3000`, `BODY_SIZE_LIMIT=30M`, `UPLOADS_DI
 `ADDRESS_HEADER=x-forwarded-for` and `XFF_DEPTH=1` (the client IP behind the Cloudflare Tunnel).
 `HEALTHCHECK` fetches `/api/health` with bun.
 
-`docker-compose.yml` runs `app`, `db` (Postgres 18) and `browser` (CloakBrowser), with the
+`docker-compose.yml` runs `app`, `db` (Postgres 18), `browser` (CloakBrowser) and `searxng` (web
+search for new AI recipes, configured by `deploy/searxng/settings.yml`), with the
 `db_data` and `uploads_data` volumes. `db_data` mounts at `/var/lib/postgresql`, not `.../data`:
 Postgres 18+'s image keeps its data in a per-major-version subdirectory there. The app's `DATABASE_URL` is built from `POSTGRES_USER`/`POSTGRES_PASSWORD`/`POSTGRES_DB`,
 so the password must be URL-safe; `.env`'s own `DATABASE_URL` is for `vite dev` on the host. Compose

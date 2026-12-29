@@ -13,6 +13,7 @@ import { failKinded } from '#lib/server/http/kinded-errors.ts';
 import { assertOpenRouterBudget } from '#lib/server/ai/budget.ts';
 import { chatWithAi, type AiModelTier } from '#lib/server/ai/provider.ts';
 import { parseModelAnswer } from '#lib/server/ai/errors.ts';
+import { findWebRecipes } from '#lib/server/ai/web-recipes.ts';
 import {
 	AI_ENVELOPE_JSON_SCHEMA,
 	buildChatMessages,
@@ -98,13 +99,18 @@ export async function chatTurn(
 		await assertOpenRouterBudget(user.id);
 
 		const preferences = readerPreferences(user);
-		const [vocabulary, notes] = await Promise.all([
+		const [vocabulary, notes, webRecipes] = await Promise.all([
 			listVocabulary(familyId),
-			mode === 'improve' && recipeId !== undefined ? getRecipeNotes(recipeId, familyId) : null
+			mode === 'improve' && recipeId !== undefined ? getRecipeNotes(recipeId, familyId) : null,
+			// No recipe yet, rather than turn 1, so a retry after a failed first turn searches too, and so
+			// does the turn after small talk, which leaves a blank draft.
+			mode === 'create' && !draft?.ingredients.length
+				? findWebRecipes(messages, preferences.locale, user.id)
+				: []
 		]);
 		// The model always writes metric; units only shape how the parser renders its answer.
 		const raw = await chatWithAi(
-			buildChatMessages(messages, draft, preferences.locale, vocabulary, notes),
+			buildChatMessages(messages, draft, preferences.locale, vocabulary, notes, webRecipes),
 			{
 				userId: user.id,
 				jsonSchema: AI_ENVELOPE_JSON_SCHEMA,

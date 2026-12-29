@@ -88,19 +88,23 @@ export const variables = defineEnvVars({
 		schema: optional
 	},
 	AI_MODEL_BIG: {
-		description: 'OpenRouter model for the first turn of a recipe written from scratch.',
+		description:
+			'OpenRouter model for the first turn of a recipe written from scratch. Required with `OPENROUTER_API_KEY`.',
 		schema: optional
 	},
 	AI_MODEL_MEDIUM: {
-		description: 'OpenRouter model for every later chat turn and every improve turn.',
+		description:
+			'OpenRouter model for every other chat turn and for web search queries. Required with `OPENROUTER_API_KEY`.',
 		schema: optional
 	},
 	AI_MODEL_SMALL: {
-		description: 'Gemini model id (no `google/` prefix) for nutrition estimates.',
+		description:
+			'Gemini model id (no `google/` prefix) for nutrition estimates. Required with `GEMINI_API_KEY`.',
 		schema: optional
 	},
 	AI_MODEL_IMAGE: {
-		description: 'Vision-capable OpenRouter model for photo import.',
+		description:
+			'Vision-capable OpenRouter model for photo import. Required with `OPENROUTER_API_KEY`.',
 		schema: optional
 	},
 	AI_MONTHLY_BUDGET_USD: {
@@ -114,6 +118,12 @@ export const variables = defineEnvVars({
 	GEMINI_DAILY_REQUEST_LIMIT: {
 		description: 'Gemini requests allowed per Pacific-time day.',
 		schema: optionalNonNegativeNumber
+	},
+
+	SEARXNG_URL: {
+		description:
+			'Base URL of a SearXNG instance with JSON output on, searched for each new AI recipe. Unset disables the search.',
+		schema: optional
 	},
 
 	BROWSER_CDP_URL: {
