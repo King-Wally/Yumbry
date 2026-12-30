@@ -88,7 +88,8 @@ export default defineConfig({
 		locale: 'en-US',
 		// The production build registers a PWA service worker; it would cache across tests.
 		serviceWorkers: 'block',
-		trace: 'retain-on-failure',
+		// Locally, antivirus scanning can block the trace writes and hang teardown; `--trace on` to opt in.
+		trace: CI ? 'retain-on-failure' : 'off',
 		screenshot: 'only-on-failure'
 	},
 	projects: [
