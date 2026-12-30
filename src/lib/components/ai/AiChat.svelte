@@ -5,12 +5,13 @@
 	import { beforeNavigate, goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import AiErrorBanner, { type AiError } from '#lib/components/ai/AiErrorBanner.svelte';
+	import AiThinking from '#lib/components/ai/AiThinking.svelte';
 	import RecipePreview from '#lib/components/ai/RecipePreview.svelte';
 	import Button from '#lib/components/ui/Button.svelte';
 	import Dialog from '#lib/components/ui/Dialog.svelte';
 	import PageHeader from '#lib/components/ui/PageHeader.svelte';
 	import PopoverMenu from '#lib/components/ui/PopoverMenu.svelte';
-	import { readEvents } from '#lib/client/event-stream.ts';
+	import { postForEvents, readEvents } from '#lib/client/event-stream.ts';
 	import { hydrated } from '#lib/client/hydrated.svelte.ts';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { ChatEvent, ChatStep } from '#lib/shared/ai/chat-events.ts';
@@ -153,8 +154,8 @@
 		if (!isTouch()) inputEl?.focus();
 		try {
 			const last = await runTurn(body);
-			if (last === 'signed-out') await goto('/login', { refreshAll: true });
-			else if (last.type === 'done') finishTurn(last, { messages: before, draft, request, units });
+			if (!last) return;
+			if (last.type === 'done') finishTurn(last, { messages: before, draft, request, units });
 			else ({ error, messages } = last);
 		} catch {
 			// A dropped connection, a crash, or a server that stopped halfway.
@@ -171,16 +172,10 @@
 		}
 	}
 
-	/** Posts a message and follows the turn to its last event. */
+	/** Posts a message and follows the turn to its last event. Null when the session has lapsed. */
 	async function runTurn(body: FormData) {
-		// The only redirect is requireUser's. Following it here would fail on a plain-HTTP install: the
-		// CSP's upgrade-insecure-requests turns it into https.
-		const response = await fetch(`${page.url.pathname}/chat`, {
-			method: 'POST',
-			body,
-			redirect: 'manual'
-		});
-		if (response.type === 'opaqueredirect') return 'signed-out';
+		const response = await postForEvents(`${page.url.pathname}/chat`, body);
+		if (!response) return null;
 		if (!response.ok || !response.body) throw new Error(`The chat answered ${response.status}.`);
 		for await (const event of readEvents<ChatEvent>(response.body)) {
 			if (event.type === 'step') step = event.step;
@@ -420,17 +415,7 @@
 					</div>
 					{#if pending}
 						<div class="mr-auto w-fit rounded-lg bg-stone-100 px-3 py-2 text-sm" role="status">
-							<!-- Keyed, so each step fades in. -->
-							{#key step}
-								<span class="ai-thinking">
-									<span class="ai-thinking-text">{STEP_TEXT[step]()}</span>
-									<span class="ai-thinking-dots" aria-hidden="true">
-										<span class="ai-thinking-dot"></span>
-										<span class="ai-thinking-dot"></span>
-										<span class="ai-thinking-dot"></span>
-									</span>
-								</span>
-							{/key}
+							<AiThinking text={STEP_TEXT[step]()} />
 						</div>
 					{/if}
 				</div>

@@ -5,10 +5,15 @@ import {
 	AiRecipeDraftSchema,
 	AiTranscriptSchema
 } from '#lib/server/ai/chat-schema.ts';
-import { stashDraft, type DraftTarget } from '#lib/server/recipes/draft-handoff.ts';
+import {
+	stashDraft,
+	type DraftSource,
+	type DraftTarget
+} from '#lib/server/recipes/draft-handoff.ts';
 import { listVocabulary } from '#lib/server/recipes/tags-categories.ts';
 import { getRecipeNotes } from '#lib/server/recipes/recipes.ts';
 import type { SignedIn } from '#lib/server/auth/guards.ts';
+import { streamEvents } from '#lib/server/http/event-stream.ts';
 import { kindedError } from '#lib/server/http/kinded-errors.ts';
 import { assertOpenRouterBudget } from '#lib/server/ai/budget.ts';
 import { chatWithAi, type AiModelTier } from '#lib/server/ai/provider.ts';
@@ -33,7 +38,7 @@ import { DEFAULT_SMALL_VOLUME_STYLE, isSmallVolumeStyle } from '#lib/shared/unit
 import { DEFAULT_UNIT_SYSTEM, isUnitSystem } from '#lib/shared/units/unit-system.ts';
 
 // The SDK's own timeout stops counting once a streamed answer starts, so a stalled one needs this.
-const ANSWER_TIMEOUT_MS = 5 * 60_000;
+export const ANSWER_TIMEOUT_MS = 5 * 60_000;
 
 // The AI assistant's server side, shared by /create-with-ai and /recipes/[id]/ai-improve.
 //
@@ -72,28 +77,6 @@ function parseJsonField(value: FormDataEntryValue | null): unknown {
 	}
 }
 
-/** Runs a turn while its events go out as server-sent events, a type Cloudflare Tunnel passes
- * on without buffering. */
-function streamEvents(run: (send: (event: ChatEvent) => void) => Promise<void>): Response {
-	const encoder = new TextEncoder();
-	let listening = true;
-	const body = new ReadableStream<Uint8Array>({
-		async start(controller) {
-			await run((event) => {
-				if (listening) controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
-			});
-			if (listening) controller.close();
-		},
-		// The cook left. The turn still runs to its end, so what it costs reaches the ledger.
-		cancel() {
-			listening = false;
-		}
-	});
-	return new Response(body, {
-		headers: { 'content-type': 'text/event-stream', 'cache-control': 'no-store' }
-	});
-}
-
 /** One chat turn, answered as a stream of `ChatEvent`s. The mode comes from the route, never from the
  * client, and so does the recipe being improved, whose notes the model reads but never writes. */
 export async function chatTurn(
@@ -123,7 +106,7 @@ export async function chatTurn(
 		{ role: 'user', content: message.data }
 	];
 
-	return streamEvents(async (send) => {
+	return streamEvents<ChatEvent>(async (send) => {
 		let step: ChatStep = 'thinking';
 		const onStep = (next: ChatStep) => {
 			if (next === step) return;
@@ -185,14 +168,20 @@ export async function chatTurn(
 	});
 }
 
-/** "Save and review", mounted as `?/review`: hands the draft on screen to a recipe form (the new
- * one, or the edit form of the recipe being improved) and goes there. Nothing is saved yet. */
-export async function reviewDraft(event: RequestEvent, { user }: SignedIn, target: DraftTarget) {
+/** Mounted as `?/review`: "Save and review", and what the photo import does once it has read the
+ * recipe. Hands the draft on screen to a recipe form (the new one, or the edit form of the recipe
+ * being improved) and goes there. Nothing is saved yet. */
+export async function reviewDraft(
+	event: RequestEvent,
+	{ user }: SignedIn,
+	target: DraftTarget,
+	source: DraftSource = 'ai'
+) {
 	const parsed = AiRecipeDraftSchema.safeParse(
 		parseJsonField((await event.request.formData()).get('draft'))
 	);
 	if (!parsed.success) return fail(400, { message: m.common_something_went_wrong() });
 
-	stashDraft(event.cookies, user.id, parsed.data, 'ai', target);
+	stashDraft(event.cookies, user.id, parsed.data, source, target);
 	redirect(303, target === null ? '/recipes/new' : `/recipes/${target}/edit`);
 }

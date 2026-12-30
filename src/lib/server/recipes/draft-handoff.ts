@@ -10,7 +10,7 @@ import type { RecipeBody } from '#lib/server/recipes/body-schema.ts';
 // cookie carries only a random id and the draft waits here, in memory: one process serves the app
 // (as for rate-limit.ts), and a restart merely drops drafts nobody has opened yet.
 
-type DraftSource = 'url' | 'photo' | 'ai';
+export type DraftSource = 'url' | 'photo' | 'ai';
 
 /** The form the draft is for: null for /recipes/new, or the id of the recipe whose edit form
  * reviews it. */

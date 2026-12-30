@@ -85,7 +85,7 @@ src/lib/
 │   ├── recipe-form/   editing a recipe (RecipeForm, TagEditor, CategoryPicker, PhotoUpload)
 │   ├── recipe-list/   the home page (RecipeCard, SearchBar, FilterChips)
 │   ├── versions/      VersionPane, DiffText
-│   └── ai/            AiChat, AiErrorBanner, RecipePreview
+│   └── ai/            AiChat, AiErrorBanner, AiThinking, RecipePreview
 ├── shared/        framework-free, used by both sides
 │   ├── ai/  i18n/  recipe/  units/
 ├── server/        server-only
@@ -93,7 +93,7 @@ src/lib/
 │   ├── auth/          better-auth config, guards, login/register forms, return-to, reset email
 │   ├── db/            Drizzle client, schemas, test-database helper
 │   ├── family/        family service, account deletion, errors
-│   ├── http/          request plumbing: security headers, rate limits, flash, kinded errors, locale
+│   ├── http/          request plumbing: security headers, rate limits, flash, kinded errors, event streams, locale
 │   ├── preferences/   parse and update user preferences
 │   ├── recipes/       recipe, tag, version and share services, form action, JSON-LD, draft hand-off
 │   ├── uploads/       photo storage and image preparation
@@ -160,7 +160,7 @@ Routes live in `src/routes/` (file-based). Protected pages sit in the `(app)` gr
 - **Data flows through `+page.server.ts` loads and form actions** with `use:enhance`. `+server.ts`
   is only for things that aren't pages: `/api/health`, `/uploads/[...path]`,
   `/recipes/[id]/export`, `/share/[token]/photo`, the AI chat's streamed turns (`/create-with-ai/chat`,
-  `/recipes/[id]/ai-improve/chat`), and the legacy `/sw.js` and `/registerSW.js` (below).
+  `/recipes/[id]/ai-improve/chat`), the photo import's (`/import/photo/read`), and the legacy `/sw.js` and `/registerSW.js` (below).
   There is no JSON API and no client-side data cache: every navigation re-runs loads, which read
   `familyId` fresh, so leaving a family takes effect on the next navigation with nothing to
   invalidate.
@@ -179,7 +179,7 @@ Routes live in `src/routes/` (file-based). Protected pages sit in the `(app)` gr
   `stashDraft`/`takeDraft`. The cookie carries only a random id; the draft waits in memory for 10
   minutes, bound to the user and taken once.
 - **Full-screen pages** (onboarding) return `fullScreen: true` from their load and get no header.
-- **Full-height pages** (the AI chat) return `fillHeight: true`: they keep the header, lose the footer and
+- **Full-height pages** (the AI chat, photo import) return `fillHeight: true`: they keep the header, lose the footer and
   scroll inside themselves, so nothing has to know the header's height.
 
 **Hydration policy.** Forms and links must work **before hydration**: form actions, GET forms (the
@@ -358,7 +358,7 @@ OpenRouter through the `openai` SDK (OpenAI-compatible chat completions). Keys a
 at call time, so the app boots without AI; a missing key throws `AiProviderError` `not_configured`
 (503), and SDK failures normalise to `unreachable` | `bad_status` | `malformed_response`
 (`#lib/server/ai/errors.ts`). It writes the usage ledger row itself. With `onText` the answer is
-streamed, and the callback gets all of it so far each time more arrives; only the chat uses that.
+streamed, and the callback gets all of it so far each time more arrives; the chat and photo import use that.
 
 Four tiers, each reading only `AI_MODEL_<TIER>`. The code holds no default models: `init` calls
 `assertModelsConfigured`, which stops the server when `OPENROUTER_API_KEY` is set without the `big`,
@@ -379,8 +379,8 @@ per-user UTC-day cap (`AI_USER_DAILY_BUDGET_USD`, `0` turns it off). Gemini is c
 `GEMINI_DAILY_REQUEST_LIMIT` requests per Pacific-time day. Guards `assertOpenRouterBudget(userId)`
 and `assertGeminiQuota()` throw `AiQuotaExceededError` (`quota_exceeded`, 429, with `scope` and
 `retryAt`). An AI action calls its guard first, **before `request.formData()`** (the chat turn reads
-its small body first so a refusal can echo the transcript back), and returns `failKinded(err)`,
-which `AiErrorBanner.svelte` renders.
+its small body first so a refusal can echo the transcript back), and returns `failKinded(err)`
+(a streamed one sends the same data as JSON or as its `error` event), which `AiErrorBanner.svelte` renders.
 
 Where it is used:
 
@@ -399,8 +399,11 @@ Where it is used:
   without them. Edits don't search. Undo and redo are client-side and move the transcript along with
   the draft, because the prompt puts the draft inside the last reply; undo stops at the first recipe. Prompt building and envelope parsing live in
   `#lib/shared/ai/recipe-draft.ts`. Saving goes through the recipe form via the draft hand-off.
-- **Photo import** (`/import/photo`): rate limit, budget, `checkPhotoFile`, `prepareImageForModel`,
-  `image` tier, draft hand-off.
+- **Photo import** (`/import/photo`, `#lib/server/ai/photo-action.ts`): the page posts the photo to
+  `read/+server.ts`. Rate limit, budget, `checkPhotoFile` and `prepareImageForModel` come first and
+  refuse with a JSON error and its real status; then the `image` tier's answer is streamed as
+  `PhotoEvent`s (`#lib/shared/ai/photo-events.ts`): the step, then `done` or `error`. On `done` the
+  page posts the draft to `?/review`, because a stream can't set the draft hand-off's cookie.
 - **Nutrition** (`?/estimateNutrition` on the new and edit pages, `#lib/server/ai/nutrition-action.ts`):
   the "Estimate with AI" button posts the form's data with `fetch` + `deserialize` and merges the
   result locally.

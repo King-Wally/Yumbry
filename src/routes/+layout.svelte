@@ -32,7 +32,7 @@
 
 	// A page that brings its own header and footer (onboarding) opts out of the app's.
 	const fullScreen = $derived(page.data.fullScreen === true);
-	// A page that fills the window and scrolls inside itself (the AI chat) keeps the header only.
+	// A page that fills the window and scrolls inside itself (the AI chat, photo import) keeps the header only.
 	const fillHeight = $derived(page.data.fillHeight === true);
 
 	// A one-shot notice from #lib/server/http/flash.ts, set by a form action just before its redirect.

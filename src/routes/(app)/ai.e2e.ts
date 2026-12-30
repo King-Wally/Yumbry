@@ -1,9 +1,12 @@
+import { writeFile } from 'node:fs/promises';
 import { type Locator, type Page } from '@playwright/test';
 import { DEFAULT_RECIPE } from '../../e2e/fakes/defaults.ts';
 import { chooseAddRecipe, FIXTURE_FILES, recipeAction } from '../../e2e/support/app.ts';
 import { MODELS } from '../../e2e/support/env.ts';
+import { type Db } from '../../e2e/support/db.ts';
 import { type FakesClient } from '../../e2e/support/fakes-client.ts';
 import { expect, test } from '../../e2e/support/fixtures.ts';
+import { type TestUser } from '../../e2e/support/users.ts';
 
 const AI_DRAFT_BANNER = 'Reviewing an AI-generated draft — check it carefully before saving.';
 const PHOTO_DRAFT_BANNER =
@@ -641,9 +644,147 @@ test.describe('Photo import', () => {
 		expect(await imageModelRequestCount(fakes)).toBeGreaterThan(imageRequestsBefore);
 		expect(await db.recipeTitles(user.familyId)).toEqual([]);
 	});
+
+	/** Uploads a photo whose answer can be queued under `key`: the photo itself carries no key, but the
+	 * family's tags are in the prompt. */
+	async function readPhoto(page: Page, db: Db, user: TestUser, key: string): Promise<void> {
+		await db.insertRecipe(user.familyId, user.id, { title: 'Tagged', tags: [key] });
+		await page.goto('/import/photo');
+		await page.getByLabel('Upload a photo').setInputFiles(FIXTURE_FILES.dishJpg);
+		await page.getByRole('button', { name: 'Create recipe from photo' }).click();
+	}
+
+	test('the page says what is being read, then opens the recipe in the form', async ({
+		page,
+		user,
+		db,
+		fakes,
+		key
+	}) => {
+		await fakes.queueRecipe(key, { title: 'Arriving Apple Pie' }, 'Read it.', '"instructions"');
+		await readPhoto(page, db, user, key);
+
+		await expect(page.getByRole('status')).toHaveText('Writing the ingredients');
+		await expect(previewTitle(page, 'Arriving Apple Pie')).toBeHidden();
+		await expect(page.getByRole('button', { name: 'Remove photo' })).toBeHidden();
+
+		await fakes.release(key);
+		await expect(page).toHaveURL('/recipes/new');
+		await expect(page.getByText(PHOTO_DRAFT_BANNER)).toBeVisible();
+		await expect(page.getByLabel('Title')).toHaveValue('Arriving Apple Pie');
+	});
+
+	test('a removed photo makes way for the buttons again', async ({ page, user }) => {
+		void user;
+		await page.goto('/import/photo');
+		const photo = page.getByRole('img', { name: 'The photo to import' });
+		await page.getByLabel('Upload a photo').setInputFiles(FIXTURE_FILES.dishJpg);
+		await page.getByRole('button', { name: 'Remove photo' }).click();
+		await expect(photo).toBeHidden();
+		await page.getByLabel('Upload a photo').setInputFiles(FIXTURE_FILES.dishPng);
+		await expect(photo).toBeVisible();
+	});
+
+	test('an answer that breaks off shows an error and keeps the photo', async ({
+		page,
+		user,
+		db,
+		fakes,
+		key
+	}) => {
+		const whole = JSON.stringify({ recipe: { ...DEFAULT_RECIPE, title: 'Broken Brownies' } });
+		await fakes.queue(key, {
+			content: `${whole.slice(0, whole.indexOf('"instructions"'))}"instructions": ["Boil`,
+			holdBefore: '"instructions"'
+		});
+		await readPhoto(page, db, user, key);
+		await expect(page.getByRole('status')).toHaveText('Writing the ingredients');
+
+		await fakes.release(key);
+		await expect(page.getByRole('alert')).toBeVisible();
+		await expect(page.getByRole('img', { name: 'The photo to import' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Create recipe from photo' })).toBeEnabled();
+	});
+
+	test('a retry after a failed hand-off keeps the recipe that was read', async ({
+		page,
+		user,
+		db,
+		fakes,
+		key
+	}) => {
+		await fakes.queueRecipe(key, { title: 'Kept Kedgeree' });
+		await page.route(
+			(url) => url.search.includes('/review'),
+			(route) => route.abort(),
+			{ times: 1 }
+		);
+		await readPhoto(page, db, user, key);
+		await expect(page.getByRole('alert')).toBeVisible();
+
+		await page.getByRole('button', { name: 'Create recipe from photo' }).click();
+		await expect(page).toHaveURL('/recipes/new');
+		await expect(page.getByLabel('Title')).toHaveValue('Kept Kedgeree');
+		expect(await db.aiUsageCount(user.id)).toBe(1);
+	});
+
+	test('a photo without a recipe shows what the model saw instead', async ({
+		page,
+		user,
+		db,
+		fakes,
+		key
+	}) => {
+		await fakes.queueRecipe(key, null, 'That looks like a beach.');
+		await readPhoto(page, db, user, key);
+		await expect(page.getByRole('alert')).toHaveText('That looks like a beach.');
+		await expect(page).toHaveURL('/import/photo');
+	});
+
+	test('leaving while the photo is read stays left', async ({ page, user, db, fakes, key }) => {
+		await fakes.queueRecipe(key, { title: 'Late Lasagne' }, 'Read it.', '"instructions"');
+		await readPhoto(page, db, user, key);
+		await expect(page.getByRole('status')).toHaveText('Writing the ingredients');
+
+		await page.getByRole('link', { name: 'Back' }).click();
+		await expect(page).toHaveURL('/');
+		let reviewed = false;
+		page.on('request', (request) => (reviewed ||= request.url().includes('review')));
+		await fakes.release(key);
+		// The server finishes the reading all the same, so its cost is on record.
+		await expect.poll(() => db.aiUsageCount(user.id)).toBe(1);
+		await expect(page).toHaveURL('/');
+		expect(reviewed).toBe(false);
+	});
+
+	test('a lapsed session leads to the login page', async ({ page, user }) => {
+		void user;
+		await page.goto('/import/photo');
+		await page.getByLabel('Upload a photo').setInputFiles(FIXTURE_FILES.dishJpg);
+		await page.context().clearCookies();
+		await page.getByRole('button', { name: 'Create recipe from photo' }).click();
+		await expect(page).toHaveURL(/\/login/);
+	});
 });
 
 test.describe('Photo import refusals', () => {
+	test('a photo over the limit is refused before it is uploaded', async ({ page, user }, info) => {
+		void user;
+		// A path, because Playwright takes no buffer this large. Past the server's own body limit too.
+		const huge = info.outputPath('huge.jpg');
+		await writeFile(huge, Buffer.alloc(31 * 1024 * 1024));
+		let uploaded = false;
+		page.on('request', (request) => (uploaded ||= request.url().includes('/photo/read')));
+		await page.goto('/import/photo');
+		await page.getByLabel('Upload a photo').setInputFiles(huge);
+		await page.getByRole('button', { name: 'Create recipe from photo' }).click();
+
+		await expect(page.getByRole('alert')).toHaveText(
+			'That photo is too large. Please use one under 25 MB.'
+		);
+		expect(uploaded).toBe(false);
+	});
+
 	test('a file that is not an image is refused', async ({ page, user }) => {
 		void user;
 		await page.goto('/import/photo');

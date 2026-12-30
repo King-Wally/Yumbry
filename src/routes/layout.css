@@ -191,8 +191,8 @@ button.btn-loading:disabled {
 	}
 }
 
-/* AI chat "Thinking" bubble (AiChat.svelte): a highlight glides through the word while three dots fade
-   in turn. The text stays between stone-500 and stone-800, readable on the stone-100 bubble throughout.
+/* What the AI is busy with (AiThinking.svelte): a highlight glides through the word while three dots fade
+   in turn. The text stays between stone-500 and stone-800, readable on white and on the chat's stone-100 bubble throughout.
    Reduced motion keeps a still word with steady dots. */
 .ai-thinking {
 	display: inline-flex;
@@ -272,6 +272,43 @@ button.btn-loading:disabled {
 	.ai-thinking-dot {
 		animation: none;
 		opacity: 0.7;
+	}
+}
+
+/* Photo import (/import/photo): the photo fades in, and a line passes over it while it is read. The line is the bottom edge of a photo-sized box, so moving it
+   never touches layout; its white edges keep it visible on any photo. Reduced motion leaves it out. */
+.photo-frame {
+	animation: dialog-fade-in 200ms ease-out;
+}
+
+.photo-scan {
+	position: absolute;
+	inset: 0;
+	animation: photo-scan 2.4s ease-in-out infinite alternate;
+
+	&::after {
+		content: '';
+		position: absolute;
+		inset: auto 0 0;
+		height: 4px;
+		border-block: 1px solid white;
+		background: var(--color-clay);
+	}
+}
+
+@keyframes photo-scan {
+	from {
+		transform: translateY(calc(-100% + 4px));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.photo-frame {
+		animation: none;
+	}
+
+	.photo-scan {
+		display: none;
 	}
 }
 

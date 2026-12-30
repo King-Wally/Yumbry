@@ -119,6 +119,13 @@ export class Db {
 		return Number(row.count);
 	}
 
+	/** How many finished AI calls are on the user's ledger. */
+	async aiUsageCount(userId: string): Promise<number> {
+		const [row] = await this.sql<{ count: string }[]>`
+			SELECT count(*) FROM ai_usage WHERE user_id = ${userId}`;
+		return Number(row.count);
+	}
+
 	/** Books AI spend against a user (or the shared pool, with `null`) for today. */
 	async addAiSpend(userId: string | null, costUsd: number): Promise<void> {
 		await this.sql`
