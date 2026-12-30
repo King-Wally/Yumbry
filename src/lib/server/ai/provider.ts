@@ -1,7 +1,9 @@
 import OpenAI, { APIConnectionError, APIError, APIUserAbortError } from 'openai';
 import type {
 	ChatCompletion as OpenAIChatCompletion,
-	ChatCompletionCreateParamsNonStreaming
+	ChatCompletionChunk,
+	ChatCompletionCreateParamsNonStreaming,
+	ChatCompletionCreateParamsStreaming
 } from 'openai/resources/chat/completions';
 import {
 	AI_MODEL_BIG,
@@ -191,10 +193,36 @@ type ChatOptions = {
 	sampling?: AiSamplingParams;
 	/** Gives up on the call, downgrade retries included. */
 	signal?: AbortSignal;
+	/** Streams the answer: called with all of it so far whenever more arrives. */
+	onText?: (text: string) => void;
 };
 
-// OpenRouter adds `cost` to the standard usage block.
-type ChatCompletion = OpenAIChatCompletion & { usage?: { cost?: number } };
+// The parts of a completion used here, which a streamed answer can be put together into. OpenRouter
+// adds `cost` to the standard usage block.
+type ChatCompletion = Partial<Pick<OpenAIChatCompletion, 'model'>> & {
+	usage?: Partial<OpenAIChatCompletion['usage']> & { cost?: number };
+	choices: { message?: { content?: string | null } }[];
+};
+
+/** Reads a streamed answer to the end, into the shape of one that came in one piece. */
+async function collectStream(
+	chunks: AsyncIterable<ChatCompletionChunk>,
+	onText: (text: string) => void
+): Promise<ChatCompletion> {
+	let content = '';
+	let model: string | undefined;
+	let usage: ChatCompletion['usage'];
+	for await (const chunk of chunks) {
+		model = chunk.model || model;
+		// Only the last chunk carries it, usually one without choices.
+		usage = chunk.usage ?? usage;
+		const text = chunk.choices[0]?.delta?.content;
+		if (!text) continue;
+		content += text;
+		onText(content);
+	}
+	return { model, usage, choices: [{ message: { content } }] };
+}
 
 // OpenRouter reports what it charged as `usage.cost`, in credits (1 credit = 1 USD), on every
 // response. Gemini's free tier costs nothing, but each of its requests — failed ones and downgrade
@@ -269,17 +297,29 @@ async function runCompletion(
 	const client = createClient(config.backend, requireApiKey(config.backend));
 
 	let requestCount = 0;
-	const create: CreateCompletion = (responseFormat, withSampling) => {
+	const create: CreateCompletion = async (responseFormat, withSampling) => {
 		requestCount++;
-		return client.chat.completions.create(
+		const body = {
+			...routingBody(config),
+			messages,
+			...(responseFormat ? { response_format: responseFormat } : {}),
+			...(withSampling ? samplingBody(options.sampling) : {})
+		};
+		const { signal, onText } = options;
+		if (!onText) {
+			return client.chat.completions.create(body as ChatCompletionCreateParamsNonStreaming, {
+				signal
+			});
+		}
+		const chunks = await client.chat.completions.create(
 			{
-				...routingBody(config),
-				messages,
-				...(responseFormat ? { response_format: responseFormat } : {}),
-				...(withSampling ? samplingBody(options.sampling) : {})
-			} as ChatCompletionCreateParamsNonStreaming,
-			{ signal: options.signal }
-		) as Promise<ChatCompletion>;
+				...body,
+				stream: true,
+				stream_options: { include_usage: true }
+			} as ChatCompletionCreateParamsStreaming,
+			{ signal }
+		);
+		return collectStream(chunks, onText);
 	};
 
 	let response: ChatCompletion | undefined;

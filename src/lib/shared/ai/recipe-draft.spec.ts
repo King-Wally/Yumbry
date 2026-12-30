@@ -4,6 +4,7 @@ import {
 	buildChatMessages,
 	EMPTY_VOCABULARY,
 	parseChatEnvelope,
+	parsePartialRecipe,
 	type FamilyVocabulary,
 	type AiChatMessage,
 	type AiRecipeDraft,
@@ -756,5 +757,29 @@ describe('web recipes', () => {
 		const prompt = systemPrompt('y'.repeat(10_000));
 
 		expect(prompt.match(/y+/g)!.every((run) => run.length < 4000)).toBe(true);
+	});
+});
+
+describe('parsePartialRecipe', () => {
+	const reader = { locale: 'en', unitSystem: 'metric', smallVolumes: 'spoons' } as const;
+	const start = '{"recipe": {"title": "Soup", "description": null, ';
+
+	it('waits for the title and the servings', () => {
+		expect(parsePartialRecipe(start, reader)).toBeNull();
+		expect(parsePartialRecipe(`${start}"servings": 4, `, reader)).toMatchObject({
+			title: 'Soup',
+			servings: 4,
+			ingredients: [],
+			instructions: []
+		});
+	});
+
+	it('has only the ingredients that are complete', () => {
+		const text = `${start}"servings": 4, "ingredients": [{"item": "tomatoes", "quantity": 800, "unit": "g", "note": null, "density_key": "none"}, {"item": "basil", "quantity": 5`;
+		expect(parsePartialRecipe(text, reader)?.ingredients).toEqual(['800 g tomatoes']);
+	});
+
+	it('has none for a reply without a recipe', () => {
+		expect(parsePartialRecipe('{"recipe": null, "reply": "Hi, ', reader)).toBeNull();
 	});
 });

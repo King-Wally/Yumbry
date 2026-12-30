@@ -116,13 +116,17 @@ async function readRecipes(urls: string[]): Promise<WebRecipe[]> {
 export async function findWebRecipes(
 	conversation: readonly AiTextChatMessage[],
 	locale: SupportedLocale,
-	userId: string
+	userId: string,
+	onStep: (step: 'searching' | 'reading') => void
 ): Promise<WebRecipe[]> {
 	if (!SEARXNG_URL) return [];
 	try {
 		const search = await writeSearch(conversation, locale, userId);
 		if (!search) return [];
-		const recipes = await readRecipes(await searchPages(SEARXNG_URL, search));
+		onStep('searching');
+		const pages = await searchPages(SEARXNG_URL, search);
+		onStep('reading');
+		const recipes = await readRecipes(pages);
 		if (recipes.length === 0) console.warn('[web-recipes] no usable recipe among the results');
 		return recipes;
 	} catch (err) {

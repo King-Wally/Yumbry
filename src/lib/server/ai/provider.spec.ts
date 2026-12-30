@@ -417,6 +417,66 @@ describe('chatWithAi', () => {
 		expect(thirdBody.response_format).toEqual({ type: 'json_object' });
 		expect(thirdBody.temperature).toBeUndefined();
 	});
+
+	describe('streaming', () => {
+		const sse = (...chunks: unknown[]) =>
+			new Response(chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join(''), {
+				headers: { 'Content-Type': 'text/event-stream' }
+			});
+		const text = (content: string) => ({
+			model: 'vendor/served',
+			choices: [{ index: 0, delta: { content } }]
+		});
+		const stream = (onText: (soFar: string) => void) =>
+			chatWithAi([{ role: 'user', content: 'hi' }], {
+				userId: USER_ID,
+				jsonSchema: AI_ENVELOPE_JSON_SCHEMA,
+				onText
+			});
+
+		it('hands over the answer as it grows and records what the last chunk says it cost', async () => {
+			vi.spyOn(console, 'warn').mockImplementation(() => {});
+			const usage = { prompt_tokens: 120, completion_tokens: 40, total_tokens: 160, cost: 0.0004 };
+			const fetchMock = vi
+				.fn()
+				.mockResolvedValueOnce(jsonResponse({ error: { message: 'unsupported' } }, 400))
+				.mockResolvedValueOnce(
+					sse(text('{"a"'), text(':1}'), { model: 'vendor/served', choices: [], usage })
+				);
+			vi.stubGlobal('fetch', fetchMock);
+			const onText = vi.fn();
+
+			expect(await stream(onText)).toBe('{"a":1}');
+
+			expect(onText.mock.calls).toEqual([['{"a"'], ['{"a":1}']]);
+			expect(bodyOf(fetchMock, 1)).toMatchObject({
+				stream: true,
+				stream_options: { include_usage: true },
+				response_format: { type: 'json_object' }
+			});
+			expect(recordAiUsage).toHaveBeenCalledExactlyOnceWith(
+				expect.objectContaining({
+					model: 'vendor/served',
+					promptTokens: 120,
+					completionTokens: 40,
+					costUsd: 0.0004,
+					requestCount: 2
+				})
+			);
+		});
+
+		it('fails when the provider reports an error halfway, without trying again', async () => {
+			vi.spyOn(console, 'error').mockImplementation(() => {});
+			const fetchMock = vi
+				.fn()
+				.mockResolvedValue(sse(text('{"a"'), { error: { code: 502, message: 'overloaded' } }));
+			vi.stubGlobal('fetch', fetchMock);
+
+			await expect(stream(() => {})).rejects.toMatchObject({ kind: 'bad_status' });
+			expect(fetchMock).toHaveBeenCalledTimes(1);
+		});
+	});
+
 	describe('usage ledger', () => {
 		it('records OpenRouter’s reported cost, tokens and serving model against the user', async () => {
 			vi.stubGlobal(

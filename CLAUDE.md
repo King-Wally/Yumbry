@@ -159,8 +159,8 @@ Routes live in `src/routes/` (file-based). Protected pages sit in the `(app)` gr
 
 - **Data flows through `+page.server.ts` loads and form actions** with `use:enhance`. `+server.ts`
   is only for things that aren't pages: `/api/health`, `/uploads/[...path]`,
-  `/recipes/[id]/export`, `/share/[token]/photo`, and the legacy `/sw.js` and `/registerSW.js`
-  (below).
+  `/recipes/[id]/export`, `/share/[token]/photo`, the AI chat's streamed turns (`/create-with-ai/chat`,
+  `/recipes/[id]/ai-improve/chat`), and the legacy `/sw.js` and `/registerSW.js` (below).
   There is no JSON API and no client-side data cache: every navigation re-runs loads, which read
   `familyId` fresh, so leaving a family takes effect on the next navigation with nothing to
   invalidate.
@@ -179,6 +179,8 @@ Routes live in `src/routes/` (file-based). Protected pages sit in the `(app)` gr
   `stashDraft`/`takeDraft`. The cookie carries only a random id; the draft waits in memory for 10
   minutes, bound to the user and taken once.
 - **Full-screen pages** (onboarding) return `fullScreen: true` from their load and get no header.
+- **Full-height pages** (the AI chat) return `fillHeight: true`: they keep the header, lose the footer and
+  scroll inside themselves, so nothing has to know the header's height.
 
 **Hydration policy.** Forms and links must work **before hydration**: form actions, GET forms (the
 list's filter chips) and real links. Supporting browsers with JS turned off is not a goal, and there
@@ -355,7 +357,8 @@ negotiable:
 OpenRouter through the `openai` SDK (OpenAI-compatible chat completions). Keys and models are read
 at call time, so the app boots without AI; a missing key throws `AiProviderError` `not_configured`
 (503), and SDK failures normalise to `unreachable` | `bad_status` | `malformed_response`
-(`#lib/server/ai/errors.ts`). It writes the usage ledger row itself.
+(`#lib/server/ai/errors.ts`). It writes the usage ledger row itself. With `onText` the answer is
+streamed, and the callback gets all of it so far each time more arrives; only the chat uses that.
 
 Four tiers, each reading only `AI_MODEL_<TIER>`. The code holds no default models: `init` calls
 `assertModelsConfigured`, which stops the server when `OPENROUTER_API_KEY` is set without the `big`,
@@ -381,16 +384,20 @@ which `AiErrorBanner.svelte` renders.
 
 Where it is used:
 
-- **Chat** (`/create-with-ai`, `/recipes/[id]/ai-improve`): one `AiChat.svelte` page posting
-  `?/chat` and `?/review` (`#lib/server/ai/chat-action.ts`). `chatWithAi` answers in one piece, so
-  a turn is a form action: the page posts the transcript and current draft as hidden JSON each turn
-  (validated by `#lib/server/ai/chat-schema.ts`) and gets the whole next state back. The mode comes from the
-  route, never from the client. While a new recipe has no ingredients yet, `findWebRecipes`
+- **Chat** (`/create-with-ai`, `/recipes/[id]/ai-improve`): one `AiChat.svelte` page and
+  `#lib/server/ai/chat-action.ts`. A turn posts the transcript and current draft (validated by
+  `#lib/server/ai/chat-schema.ts`) to the route's `chat/+server.ts`, which answers with server-sent
+  `ChatEvent`s (`#lib/shared/ai/chat-events.ts`): the step the server is on, a new recipe as far as it
+  is written (`parsePartialRecipe`, whole lines only), and last `done` with the whole next state, or
+  `error`. A recipe being changed gets no partial versions. The status is always 200 by then, so
+  failures are events, and the turn runs on when the cook leaves, so its cost is recorded. The
+  mode comes from the route, never from the client. `?/review` is a form action. While a new recipe has no ingredients yet, `findWebRecipes`
   (`#lib/server/ai/web-recipes.ts`) has the `medium` tier write a search query and pick its language
   (`#lib/shared/ai/search-query.ts`; after 3 s or a failure it uses the cook's own words), searches
   SearXNG (`SEARXNG_URL`), reads the top pages through `safeFetchHtml` and puts the first four JSON-LD
   recipes to arrive in the prompt. It never throws: a failed search only means the model writes
-  without them. Edits don't search. Prompt building and envelope parsing live in
+  without them. Edits don't search. Undo and redo are client-side and move the transcript along with
+  the draft, because the prompt puts the draft inside the last reply; undo stops at the first recipe. Prompt building and envelope parsing live in
   `#lib/shared/ai/recipe-draft.ts`. Saving goes through the recipe form via the draft hand-off.
 - **Photo import** (`/import/photo`): rate limit, budget, `checkPhotoFile`, `prepareImageForModel`,
   `image` tier, draft hand-off.

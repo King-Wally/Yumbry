@@ -11,10 +11,20 @@
 		panelClass: string;
 		/** Centred under the trigger, or flush with its right edge. */
 		align: 'center' | 'end';
+		/** Stay open on a click inside, for a panel of form controls rather than menu items. */
+		keepOpen?: boolean;
 		children: Snippet;
 	}
 
-	let { label, triggerClass, trigger, panelClass, align, children }: Props = $props();
+	let {
+		label,
+		triggerClass,
+		trigger,
+		panelClass,
+		align,
+		keepOpen = false,
+		children
+	}: Props = $props();
 
 	// A native popover: it opens, light-dismisses and closes on Escape before the page hydrates.
 	const uid = $props.id();
@@ -67,7 +77,7 @@
 	{@render trigger(open)}
 </button>
 
-<!-- Any click inside (on one of the items) closes the menu. -->
+<!-- Any click inside (on one of the items) closes the menu, unless `keepOpen`. -->
 <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
 <div
 	bind:this={panelEl}
@@ -75,7 +85,7 @@
 	popover="auto"
 	class="popover-menu"
 	ontoggle={sync}
-	onclick={close}
+	onclick={keepOpen ? undefined : close}
 	style:position-anchor={anchorName}
 	style:top={fallback?.top ?? 'anchor(bottom)'}
 	style:right={align === 'end' ? (fallback?.right ?? 'anchor(right)') : 'auto'}

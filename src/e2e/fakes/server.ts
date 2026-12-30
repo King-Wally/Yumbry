@@ -26,6 +26,8 @@ interface QueuedResponse {
 	status: number;
 	/** Serialized as the assistant message's content on a 200. */
 	content?: unknown;
+	/** A streamed answer stops before this text until `/__control/release` is posted with the key. */
+	holdBefore?: string;
 }
 
 interface RecordedRequest {
@@ -43,6 +45,8 @@ interface CapturedEmail {
 }
 
 let queue: QueuedResponse[] = [];
+/** What each held answer still has to send, by key. */
+const held = new Map<string, () => void>();
 let requests: RecordedRequest[] = [];
 let emails: CapturedEmail[] = [];
 
@@ -72,7 +76,11 @@ function takeQueued(raw: string): QueuedResponse | undefined {
 }
 
 function handleCompletion(backend: Backend, raw: string, res: http.ServerResponse): void {
-	let body: { model?: string; response_format?: { json_schema?: { name?: string } } } = {};
+	let body: {
+		model?: string;
+		stream?: boolean;
+		response_format?: { json_schema?: { name?: string } };
+	} = {};
 	try {
 		body = JSON.parse(raw);
 	} catch {
@@ -91,30 +99,52 @@ function handleCompletion(backend: Backend, raw: string, res: http.ServerRespons
 		return;
 	}
 
-	const content = isSearchQuery
+	const answer = isSearchQuery
 		? { query: 'pancake recipe', language: 'en' }
 		: (queued?.content ?? defaultContent(backend));
-	sendJson(res, 200, {
+	const content = typeof answer === 'string' ? answer : JSON.stringify(answer);
+	const usage = {
+		prompt_tokens: 100,
+		completion_tokens: 50,
+		total_tokens: 150,
+		...(backend === 'openrouter' ? { cost: 0.0001 } : {})
+	};
+	const about = {
 		id: `fake-${requests.length}`,
-		object: 'chat.completion',
 		created: Math.floor(Date.now() / 1000),
-		model,
+		model
+	};
+	if (body.stream) {
+		const sendChunk = (chunk: object) =>
+			res.write(
+				`data: ${JSON.stringify({ ...about, object: 'chat.completion.chunk', ...chunk })}\n\n`
+			);
+		const sendText = (text: string) =>
+			sendChunk({ choices: [{ index: 0, delta: { content: text }, finish_reason: null }] });
+		const holdAt = queued?.holdBefore ? content.indexOf(queued.holdBefore) : 0;
+		if (holdAt === -1) throw new Error(`"${queued?.holdBefore}" is not in the queued answer`);
+		const finish = () => {
+			sendText(content.slice(holdAt));
+			sendChunk({ choices: [], usage });
+			res.end('data: [DONE]\n\n');
+		};
+		res.writeHead(200, { 'content-type': 'text/event-stream' });
+		if (holdAt === 0) return finish();
+		sendText(content.slice(0, holdAt));
+		held.set(queued!.key, finish);
+		return;
+	}
+	sendJson(res, 200, {
+		...about,
+		object: 'chat.completion',
 		choices: [
 			{
 				index: 0,
-				message: {
-					role: 'assistant',
-					content: typeof content === 'string' ? content : JSON.stringify(content)
-				},
+				message: { role: 'assistant', content },
 				finish_reason: 'stop'
 			}
 		],
-		usage: {
-			prompt_tokens: 100,
-			completion_tokens: 50,
-			total_tokens: 150,
-			...(backend === 'openrouter' ? { cost: 0.0001 } : {})
-		}
+		usage
 	});
 }
 
@@ -179,8 +209,21 @@ async function handleControl(
 	if (route === 'queue' && method === 'POST') {
 		const entry = JSON.parse(raw) as Partial<QueuedResponse>;
 		if (!entry.key) return sendJson(res, 400, { error: 'key is required' });
-		queue.push({ key: entry.key, status: entry.status ?? 200, content: entry.content });
+		queue.push({
+			key: entry.key,
+			status: entry.status ?? 200,
+			content: entry.content,
+			holdBefore: entry.holdBefore
+		});
 		return sendJson(res, 201, { queued: queue.length });
+	}
+	if (route === 'release' && method === 'POST') {
+		const { key } = JSON.parse(raw) as { key: string };
+		const finish = held.get(key);
+		if (!finish) return sendJson(res, 404, { error: `nothing held for ${key}` });
+		held.delete(key);
+		finish();
+		return sendJson(res, 200, { ok: true });
 	}
 	if (route === 'requests') {
 		const contains = url.searchParams.get('contains') ?? '';

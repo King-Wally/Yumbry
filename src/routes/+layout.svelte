@@ -32,6 +32,8 @@
 
 	// A page that brings its own header and footer (onboarding) opts out of the app's.
 	const fullScreen = $derived(page.data.fullScreen === true);
+	// A page that fills the window and scrolls inside itself (the AI chat) keeps the header only.
+	const fillHeight = $derived(page.data.fillHeight === true);
 
 	// A one-shot notice from #lib/server/http/flash.ts, set by a form action just before its redirect.
 	// Untracked: showToast reads the toast list, which would otherwise re-run this on every change.
@@ -47,7 +49,7 @@
 </script>
 
 <div
-	class="flex flex-col bg-cream {fullScreen ? 'h-dvh' : 'min-h-screen'}"
+	class="flex flex-col bg-cream {fullScreen || fillHeight ? 'h-dvh' : 'min-h-screen'}"
 	inert={serverStatus.current === 'down'}
 >
 	{#if fullScreen}
@@ -130,14 +132,21 @@
 				</div>
 			</header>
 
-			<main class="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6">
+			<main
+				class={[
+					'mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6',
+					fillHeight && 'flex min-h-0 flex-col overflow-y-auto'
+				]}
+			>
 				{@render children()}
 			</main>
 		{/key}
 
-		<footer class="mx-auto max-w-7xl px-6 py-4 text-center text-xs text-stone-400">
-			v{version}
-		</footer>
+		{#if !fillHeight}
+			<footer class="mx-auto max-w-7xl px-6 py-4 text-center text-xs text-stone-400">
+				v{version}
+			</footer>
+		{/if}
 	{/if}
 
 	<Toaster />

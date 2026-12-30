@@ -22,7 +22,10 @@ export class FakesClient {
 	constructor(private readonly baseUrl = env.fakesUrl) {}
 
 	/** The next LLM request whose body contains `key` gets this response instead of the default. */
-	async queue(key: string, response: { status?: number; content?: unknown }): Promise<void> {
+	async queue(
+		key: string,
+		response: { status?: number; content?: unknown; holdBefore?: string }
+	): Promise<void> {
 		const res = await fetch(`${this.baseUrl}/__control/queue`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json' },
@@ -31,15 +34,28 @@ export class FakesClient {
 		expect(res.ok, 'queueing a fake response').toBe(true);
 	}
 
-	/** Queues a chat/photo envelope; `recipe` fields override the default draft. */
+	/** Queues a chat/photo envelope; `recipe` fields override the default draft. A streamed one waits
+	 * before the text `holdBefore` until `release`. */
 	async queueRecipe(
 		key: string,
 		recipe: Partial<RecipeEnvelope> | null,
-		reply = DEFAULT_REPLY
+		reply = DEFAULT_REPLY,
+		holdBefore?: string
 	): Promise<void> {
 		await this.queue(key, {
-			content: { reply, recipe: recipe === null ? null : { ...DEFAULT_RECIPE, ...recipe } }
+			content: { recipe: recipe === null ? null : { ...DEFAULT_RECIPE, ...recipe }, reply },
+			holdBefore
 		});
+	}
+
+	/** Sends the rest of the answer held for `key`. */
+	async release(key: string): Promise<void> {
+		const res = await fetch(`${this.baseUrl}/__control/release`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ key })
+		});
+		expect(res.ok, 'releasing a held response').toBe(true);
 	}
 
 	async requests(contains: string): Promise<RecordedRequest[]> {

@@ -1,9 +1,10 @@
-import { extractJsonText, parseJsonLoosely } from '#lib/shared/ai/json.ts';
+import { extractJsonText, parseJsonLoosely, parsePartialJson } from '#lib/shared/ai/json.ts';
 import {
 	ATWATER_FACTORS,
 	nutritionMacroTable,
 	toNutritionValue
 } from '#lib/shared/ai/nutrition.ts';
+import type { ReaderPreferences } from '#lib/shared/ai/render-draft.ts';
 import { workedExampleJson } from '#lib/shared/ai/worked-example.ts';
 import { DEFAULT_LOCALE, LANGUAGE_NAMES, type SupportedLocale } from '#lib/shared/i18n/locale.ts';
 import {
@@ -847,4 +848,16 @@ export function parseChatEnvelope(
 	}
 
 	return { reply, recipe: extracted.draft };
+}
+
+/** The recipe in a reply that is still arriving, up to its last complete line. Null until the title
+ * and servings are in: a preview without them would show made-up ones. */
+export function parsePartialRecipe(
+	rawContent: string,
+	{ locale, unitSystem, smallVolumes }: ReaderPreferences
+): AiRecipeDraft | null {
+	const recipe = (parsePartialJson(rawContent) as { recipe?: Record<string, unknown> } | null)
+		?.recipe;
+	if (!recipe?.title || !recipe.servings) return null;
+	return extractRecipeDraft(recipe, null, locale, unitSystem, smallVolumes).draft;
 }

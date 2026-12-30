@@ -2,13 +2,9 @@
 // downgrade ladder (`requestCompletion` in #lib/server/ai/provider.ts) the answer is as likely to be
 // fenced, prefixed with reasoning, or wrapped in a sentence as to be the bare object asked for.
 
-/** The first balanced `{ ... }` span, tracking strings and escapes so braces inside recipe text
- * don't throw off the depth count. */
-function firstBalancedObject(text: string): string | null {
-	const start = text.indexOf('{');
-	if (start === -1) return null;
-
-	let depth = 0;
+/** The brackets and commas from `start` on, skipping those inside strings, so braces in recipe text
+ * don't throw off a depth count. */
+function* structure(text: string, start: number): Generator<[index: number, char: string]> {
 	let inString = false;
 	let escaped = false;
 
@@ -19,11 +15,19 @@ function firstBalancedObject(text: string): string | null {
 			if (escaped) escaped = false;
 			else if (char === '\\') escaped = true;
 			else if (char === '"') inString = false;
-			continue;
-		}
+		} else if (char === '"') inString = true;
+		else if ('{}[],'.includes(char)) yield [i, char];
+	}
+}
 
-		if (char === '"') inString = true;
-		else if (char === '{') depth += 1;
+/** The first balanced `{ ... }` span. */
+function firstBalancedObject(text: string): string | null {
+	const start = text.indexOf('{');
+	if (start === -1) return null;
+
+	let depth = 0;
+	for (const [i, char] of structure(text, start)) {
+		if (char === '{') depth += 1;
 		else if (char === '}') {
 			depth -= 1;
 			if (depth === 0) return text.slice(start, i + 1);
@@ -48,5 +52,35 @@ export function parseJsonLoosely(text: string): unknown {
 		const balanced = firstBalancedObject(text);
 		if (balanced === null) throw new Error('no JSON object found');
 		return JSON.parse(balanced);
+	}
+}
+
+/** The complete part of an answer that is still arriving, or null while there is none. A value counts
+ * once it is finished, and an object in a list only as a whole, so nothing is ever half there. */
+export function parsePartialJson(text: string): unknown {
+	const json = extractJsonText(text);
+	const start = json.indexOf('{');
+	if (start === -1) return null;
+
+	const closers: string[] = [];
+	let complete = '';
+	for (const [i, char] of structure(json, start)) {
+		if (char === '{') closers.push('}');
+		else if (char === '[') closers.push(']');
+		else {
+			if (char !== ',') closers.pop();
+			const list = closers.indexOf(']');
+			const inListedObject = list !== -1 && closers.includes('}', list);
+			if (!inListedObject) {
+				complete = json.slice(start, char === ',' ? i : i + 1) + closers.toReversed().join('');
+			}
+			if (closers.length === 0) break;
+		}
+	}
+
+	try {
+		return JSON.parse(complete);
+	} catch {
+		return null;
 	}
 }

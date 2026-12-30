@@ -1,4 +1,4 @@
-import { chatTurn, readerPreferences, reviewDraft } from '#lib/server/ai/chat-action.ts';
+import { readerPreferences, reviewDraft } from '#lib/server/ai/chat-action.ts';
 import { recipeNotFound, requireRecipe } from '#lib/server/auth/guards.ts';
 import { getRecipe } from '#lib/server/recipes/recipes.ts';
 import { draftFromRecipe } from '#lib/shared/recipe/form.ts';
@@ -10,11 +10,15 @@ export const load: PageServerLoad = async (event) => {
 	if (!recipe) recipeNotFound();
 	// The preview starts from the saved recipe, shown as it was saved; no AI call until the cook
 	// asks for a change.
-	return { recipeId, draft: draftFromRecipe(recipe), preferences: readerPreferences(user) };
+	return {
+		recipeId,
+		draft: draftFromRecipe(recipe),
+		preferences: readerPreferences(user),
+		fillHeight: true
+	};
 };
 
 export const actions: Actions = {
-	chat: async (event) => chatTurn(event, await requireRecipe(event, event.params.id), 'improve'),
 	review: async (event) => {
 		const signedIn = await requireRecipe(event, event.params.id);
 		return reviewDraft(event, signedIn, signedIn.recipeId);

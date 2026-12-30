@@ -89,7 +89,7 @@ describe('observeFetch', () => {
 		['a 500', () => text(500)]
 	])('ignores %s', async (_, reply) => {
 		other = () => Promise.resolve(reply());
-		await request('/create-with-ai?/chat');
+		await request('/create-with-ai/chat');
 		expect(healthPings()).toBe(0);
 	});
 

@@ -16,8 +16,10 @@ vi.mock('#lib/server/ai/provider.ts', () => ({ chatWithAi: vi.fn() }));
 
 const { findWebRecipes } = await import('./web-recipes.ts');
 
+const onStep = vi.fn();
+
 const find = (request: string, locale: SupportedLocale = 'en') =>
-	findWebRecipes([{ role: 'user', content: request }], locale, 'cook');
+	findWebRecipes([{ role: 'user', content: request }], locale, 'cook', onStep);
 
 function page(
 	name: string,
@@ -51,6 +53,7 @@ describe('findWebRecipes', () => {
 		env.SEARXNG_URL = 'http://searxng:8080/';
 		vi.spyOn(console, 'warn').mockImplementation(() => {});
 		vi.mocked(safeFetchHtml).mockReset();
+		onStep.mockClear();
 		vi.mocked(chatWithAi).mockReset().mockResolvedValue('{"query": "a recipe", "language": "en"}');
 	});
 	afterEach(() => {
@@ -82,6 +85,7 @@ describe('findWebRecipes', () => {
 
 		expect(await find('hello')).toEqual([]);
 		expect(fetchMock).not.toHaveBeenCalled();
+		expect(onStep).not.toHaveBeenCalled();
 	});
 
 	it.each([
@@ -98,7 +102,8 @@ describe('findWebRecipes', () => {
 				{ role: 'user', content: 'opnieuw' }
 			],
 			'nl',
-			'cook'
+			'cook',
+			onStep
 		);
 
 		expect(fetchMock.mock.calls[0][0]).toBe(
@@ -116,7 +121,8 @@ describe('findWebRecipes', () => {
 				{ role: 'user', content: 'never mind, make lasagne' }
 			],
 			'en',
-			'cook'
+			'cook',
+			onStep
 		);
 
 		expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('q')).toMatch(
@@ -157,6 +163,7 @@ describe('findWebRecipes', () => {
 		expect(await find('stoofvlees', 'nl')).toEqual([
 			{ title: 'Stoofvlees', servings: 4, ingredients: ['1 kg beef'], instructions: ['Simmer.'] }
 		]);
+		expect(onStep.mock.calls).toEqual([['searching'], ['reading']]);
 	});
 
 	it('opens at most ten pages and keeps at most four recipes', async () => {

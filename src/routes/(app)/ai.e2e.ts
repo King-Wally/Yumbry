@@ -59,9 +59,8 @@ test.describe('Create with AI', () => {
 			'A smoky chili that serves four.'
 		);
 		await openCreateWithAi(page);
-		await expect(
-			page.getByText('Your recipe will appear here once you start chatting.')
-		).toBeVisible();
+		await expect(page.getByRole('heading', { name: 'What would you like to cook?' })).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Save and review' })).toBeHidden();
 
 		await createPrompt(page, `a smoky chili please ${key}`);
 
@@ -83,8 +82,6 @@ test.describe('Create with AI', () => {
 		await openCreateWithAi(page);
 
 		const save = page.getByRole('button', { name: 'Save and review' });
-		await expect(save).toBeDisabled();
-
 		await createPrompt(page, `a creamy risotto ${key}`);
 		await expect(previewTitle(page, 'First Draft Risotto')).toBeVisible();
 		await expect(save).toBeEnabled();
@@ -131,6 +128,7 @@ test.describe('Create with AI', () => {
 		await expect(page.getByText('800 g tomatoes')).toBeVisible();
 		const requestsBefore = (await fakes.requests(key)).length;
 
+		await page.getByRole('button', { name: 'Metric (g, ml, °C)' }).click();
 		await page.getByLabel('Units').selectOption({ label: 'Imperial (oz, cups, °F)' });
 
 		await expect(page.getByText('800 g tomatoes')).toBeHidden();
@@ -161,6 +159,312 @@ test.describe('Create with AI', () => {
 		await expect(page.getByText(/AI provider/i)).toBeHidden();
 		// Each try writes a query, then asks for the recipe.
 		expect(await webRecipesSent(fakes, key)).toEqual([false, true, false, true]);
+	});
+});
+
+test.describe('AI chat page', () => {
+	const EDITED_INGREDIENTS = [
+		...DEFAULT_RECIPE.ingredients,
+		{ item: 'basil', quantity: 5, unit: 'g', note: null, density_key: 'none' }
+	];
+
+	test('a change is marked in the recipe, and Undo and Redo move it without asking the AI', async ({
+		page,
+		user,
+		fakes,
+		key
+	}) => {
+		void user;
+		await fakes.queueRecipe(key, null, 'Hello! What are you in the mood for?');
+		await fakes.queueRecipe(key, { title: 'Plain Soup' }, 'A plain soup.');
+		await fakes.queueRecipe(key, null, 'It keeps for three days.');
+		await fakes.queueRecipe(
+			key,
+			{ title: 'Basil Soup', ingredients: EDITED_INGREDIENTS },
+			'Added basil.'
+		);
+		await fakes.queueRecipe(key, { title: 'Thyme Soup' }, 'Added thyme.');
+		const undo = page.getByRole('button', { name: 'Undo' });
+		const redo = page.getByRole('button', { name: 'Redo' });
+		const input = page.getByPlaceholder("Tell the AI what you'd like to cook");
+		await openCreateWithAi(page);
+		await createPrompt(page, `hello ${key}`);
+		await expect(page.getByText('What are you in the mood for?')).toBeVisible();
+		await createPrompt(page, `a soup ${key}`);
+		await expect(previewTitle(page, 'Plain Soup')).toBeVisible();
+		await expect(page.locator('mark')).toHaveCount(0);
+		// The first recipe has nothing before it to go back to.
+		await expect(undo).toBeHidden();
+
+		// A reply that only answers a question is not a change either.
+		await createPrompt(page, 'how long does it keep?');
+		await expect(page.getByText('It keeps for three days.')).toBeVisible();
+		await expect(page.locator('mark')).toHaveCount(0);
+		await expect(undo).toBeHidden();
+
+		await createPrompt(page, 'add basil');
+		await expect(previewTitle(page, 'Basil Soup')).toBeVisible();
+		await expect(page.locator('mark')).toHaveText(['5 g basil']);
+		await expect(redo).toBeHidden();
+		const requestsBefore = (await fakes.requests(key)).length;
+
+		await undo.click();
+		await expect(previewTitle(page, 'Plain Soup')).toBeVisible();
+		await expect(page.getByText('5 g basil')).toBeHidden();
+		await expect(page.getByText('Added basil.')).toBeHidden();
+		await expect(page.getByText('It keeps for three days.')).toBeVisible();
+		await expect(input).toHaveValue('add basil');
+		await expect(undo).toBeHidden();
+
+		await redo.click();
+		await expect(previewTitle(page, 'Basil Soup')).toBeVisible();
+		await expect(page.locator('mark')).toHaveText(['5 g basil']);
+		await expect(page.getByText('Added basil.')).toBeVisible();
+		await expect(input).toHaveValue('');
+		await expect(redo).toBeHidden();
+		expect((await fakes.requests(key)).length).toBe(requestsBefore);
+
+		// A new change replaces the one that was taken back.
+		await undo.click();
+		await createPrompt(page, 'add thyme');
+		await expect(previewTitle(page, 'Thyme Soup')).toBeVisible();
+		await expect(undo).toBeVisible();
+		await expect(redo).toBeHidden();
+	});
+
+	test('Undo brings back ingredients a reply left out', async ({ page, user, fakes, key }) => {
+		void user;
+		await fakes.queueRecipe(key, { title: 'Whole Soup' });
+		await fakes.queueRecipe(key, { title: 'Hollow Soup', ingredients: [] });
+		await openCreateWithAi(page);
+		await createPrompt(page, `a soup ${key}`);
+		await expect(previewTitle(page, 'Whole Soup')).toBeVisible();
+		await createPrompt(page, 'rename it');
+		await expect(previewTitle(page, 'Hollow Soup')).toBeVisible();
+		await expect(page.getByText('800 g tomatoes')).toBeHidden();
+
+		await page.getByRole('button', { name: 'Undo' }).click();
+		await expect(previewTitle(page, 'Whole Soup')).toBeVisible();
+		await expect(page.getByText('800 g tomatoes')).toBeVisible();
+	});
+
+	test('Enter sends and Shift+Enter starts a new line', async ({ page, user, fakes, key }) => {
+		void user;
+		await fakes.queueRecipe(key, { title: 'Two Line Stew' });
+		await openCreateWithAi(page);
+		const input = page.getByPlaceholder("Tell the AI what you'd like to cook");
+		await expect(input).toBeEnabled();
+		await input.fill('a stew');
+		await input.press('Shift+Enter');
+		await input.pressSequentially(key);
+		await expect(input).toHaveValue(`a stew\n${key}`);
+		await input.press('Enter');
+		await expect(previewTitle(page, 'Two Line Stew')).toBeVisible();
+		await expect(input).toHaveValue('');
+	});
+
+	test('leaving a conversation asks first', async ({ page, user, fakes, key }) => {
+		void user;
+		await fakes.queueRecipe(key, { title: 'Guarded Gratin' });
+		await openCreateWithAi(page);
+		await createPrompt(page, `a gratin ${key}`);
+		await expect(previewTitle(page, 'Guarded Gratin')).toBeVisible();
+
+		const dialog = page.getByRole('dialog', { name: 'Leave this conversation?' });
+		// The menu's link to this same page loses nothing, so it doesn't ask.
+		await chooseAddRecipe(page, 'Create with AI');
+		await expect(previewTitle(page, 'Guarded Gratin')).toBeVisible();
+		await expect(dialog).toBeHidden();
+
+		await page.getByRole('link', { name: 'Back' }).click();
+		await dialog.getByRole('button', { name: 'Stay' }).click();
+		await expect(dialog).toBeHidden();
+		await expect(page).toHaveURL('/create-with-ai');
+		await expect(previewTitle(page, 'Guarded Gratin')).toBeVisible();
+
+		await page.goBack();
+		await dialog.getByRole('button', { name: 'Leave' }).click();
+		await expect(page).toHaveURL('/');
+	});
+
+	test('going back to the login page asks first too', async ({ page, user, fakes, key }) => {
+		await fakes.queueRecipe(key, { title: 'Bookmarked Broth' });
+		await page.context().clearCookies();
+		await page.goto('/create-with-ai');
+		await expect(page).toHaveURL(/\/login/);
+		await page.getByLabel('Email').fill(user.email);
+		await page.getByLabel('Password').fill(user.password);
+		await page.getByRole('button', { name: 'Log in' }).click();
+		await expect(page).toHaveURL('/create-with-ai');
+		await createPrompt(page, `a broth ${key}`);
+		await expect(previewTitle(page, 'Bookmarked Broth')).toBeVisible();
+
+		await page.goBack();
+		const dialog = page.getByRole('dialog', { name: 'Leave this conversation?' });
+		await dialog.getByRole('button', { name: 'Stay' }).click();
+		await expect(page).toHaveURL('/create-with-ai');
+		await expect(previewTitle(page, 'Bookmarked Broth')).toBeVisible();
+	});
+
+	test('a dropped connection while saving keeps the conversation', async ({
+		page,
+		user,
+		fakes,
+		key
+	}) => {
+		void user;
+		await fakes.queueRecipe(key, { title: 'Steady Stew' }, 'A steady stew.');
+		await openCreateWithAi(page);
+		await createPrompt(page, `a stew ${key}`);
+		await expect(previewTitle(page, 'Steady Stew')).toBeVisible();
+
+		const isReview = (url: URL) => url.search.startsWith('?/review');
+		await page.route(isReview, (route) => route.abort());
+		const save = page.getByRole('button', { name: 'Save and review' });
+		await save.click();
+		await expect(page.getByRole('alert')).toHaveText('Something went wrong.');
+		await expect(page.getByText('A steady stew.')).toBeVisible();
+		await expect(previewTitle(page, 'Steady Stew')).toBeVisible();
+
+		await page.unroute(isReview);
+		await save.click();
+		await expect(page).toHaveURL('/recipes/new');
+		await expect(page.getByLabel('Title')).toHaveValue('Steady Stew');
+	});
+
+	test('a dropped connection keeps the conversation', async ({ page, user, fakes, key }) => {
+		void user;
+		await fakes.queueRecipe(key, { title: 'Sturdy Stew' });
+		await openCreateWithAi(page);
+		await createPrompt(page, `a stew ${key}`);
+		await expect(previewTitle(page, 'Sturdy Stew')).toBeVisible();
+
+		await page.route(
+			(url) => url.pathname === '/create-with-ai/chat',
+			(route) => route.abort()
+		);
+		await createPrompt(page, 'add carrots');
+		await expect(page.getByRole('alert')).toHaveText('Something went wrong.');
+		await expect(page.getByText('add carrots')).toBeVisible();
+		await expect(previewTitle(page, 'Sturdy Stew')).toBeVisible();
+	});
+
+	test('a new recipe appears while it is being written', async ({ page, user, fakes, key }) => {
+		void user;
+		await fakes.queueRecipe(key, { title: 'Growing Gumbo' }, 'All done.', '"instructions"');
+		await openCreateWithAi(page);
+		await createPrompt(page, `a gumbo ${key}`);
+
+		await expect(previewTitle(page, 'Growing Gumbo')).toBeVisible();
+		await expect(page.getByText('800 g tomatoes')).toBeVisible();
+		await expect(page.getByRole('status')).toHaveText('Writing the ingredients');
+		const save = page.getByRole('button', { name: 'Save and review' });
+		await expect(save).toBeDisabled();
+
+		await fakes.release(key);
+		await expect(page.getByText('All done.')).toBeVisible();
+		await expect(page.getByText(DEFAULT_RECIPE.instructions[0])).toBeVisible();
+		await expect(page.getByRole('status')).toBeHidden();
+		await expect(save).toBeEnabled();
+		await expect(page.getByRole('button', { name: 'Undo' })).toBeHidden();
+	});
+
+	test('a recipe being changed stays as it was until the new version is complete', async ({
+		page,
+		user,
+		fakes,
+		key
+	}) => {
+		void user;
+		await fakes.queueRecipe(key, { title: 'Old Orzo' });
+		await fakes.queueRecipe(key, { title: 'New Orzo' }, 'Changed.', '"reply"');
+		await openCreateWithAi(page);
+		await createPrompt(page, `an orzo ${key}`);
+		await expect(previewTitle(page, 'Old Orzo')).toBeVisible();
+
+		await createPrompt(page, 'rename it');
+		await expect(page.getByRole('status')).toHaveText('Writing the steps');
+		await expect(previewTitle(page, 'Old Orzo')).toBeVisible();
+
+		await fakes.release(key);
+		await expect(previewTitle(page, 'New Orzo')).toBeVisible();
+	});
+
+	test('a recipe that breaks off halfway goes away again', async ({ page, user, fakes, key }) => {
+		void user;
+		const whole = JSON.stringify({ recipe: { ...DEFAULT_RECIPE, title: 'Broken Bisque' } });
+		const instructions = whole.indexOf('"instructions"');
+		// Held just before the end, then cut off there.
+		await fakes.queue(key, {
+			content: `${whole.slice(0, instructions)}"instructions": ["Boil`,
+			holdBefore: '"instructions"'
+		});
+		await openCreateWithAi(page);
+		await createPrompt(page, `a bisque ${key}`);
+		await expect(previewTitle(page, 'Broken Bisque')).toBeVisible();
+
+		await fakes.release(key);
+		await expect(page.getByRole('alert')).toBeVisible();
+		await expect(previewTitle(page, 'Broken Bisque')).toBeHidden();
+		await expect(page.getByText(`a bisque ${key}`)).toBeVisible();
+		// Nor does a phone's Recipe button still announce it.
+		await page.setViewportSize({ width: 375, height: 812 });
+		await expect(page.getByRole('button', { name: 'Recipe', exact: true })).toBeVisible();
+	});
+
+	test('a lapsed session leads to the login page', async ({ page, user }) => {
+		void user;
+		await openCreateWithAi(page);
+		await page.context().clearCookies();
+		await createPrompt(page, 'a soup');
+		await expect(page).toHaveURL(/\/login/);
+	});
+
+	test('a phone shows the chat, with the message field, or the recipe', async ({
+		page,
+		user,
+		fakes,
+		key
+	}) => {
+		void user;
+		await page.setViewportSize({ width: 375, height: 812 });
+		await fakes.queueRecipe(key, { title: 'Pocket Pasta' }, 'A quick pasta.', '"instructions"');
+		await page.goto('/create-with-ai');
+		await createPrompt(page, `a pasta ${key}`);
+		// The chat stays in front while the recipe is written; the Recipe button says there is one.
+		await expect(page.getByRole('button', { name: 'Recipe Recipe updated' })).toBeVisible();
+		await expect(page.getByRole('status')).toBeVisible();
+		await fakes.release(key);
+		await expect(page.getByText('A quick pasta.')).toBeVisible();
+		await expect(previewTitle(page, 'Pocket Pasta')).toBeHidden();
+		const input = page.getByPlaceholder("Tell the AI what you'd like to cook");
+		await expect(input).toBeInViewport({ ratio: 1 });
+
+		await page.getByRole('button', { name: 'Recipe Recipe updated' }).click();
+		await expect(previewTitle(page, 'Pocket Pasta')).toBeVisible();
+		await expect(page.getByText('A quick pasta.')).toBeHidden();
+		await expect(page.getByRole('button', { name: 'Recipe', exact: true })).toHaveAttribute(
+			'aria-pressed',
+			'true'
+		);
+		await expect(input).toBeHidden();
+		const save = page.getByRole('button', { name: 'Save and review' });
+		await expect(save).toBeInViewport({ ratio: 1 });
+
+		// An error shows in the chat, so it brings the chat back.
+		await page.route(
+			(url) => url.search.startsWith('?/review'),
+			(route) => route.abort()
+		);
+		await save.click();
+		await expect(page.getByRole('alert')).toBeInViewport({ ratio: 1 });
+		await expect(input).toBeInViewport({ ratio: 1 });
+
+		// On a short screen a long message pushes the button down rather than sliding under it.
+		await page.setViewportSize({ width: 375, height: 553 });
+		await input.fill('a line\n'.repeat(12));
+		const field = (await input.boundingBox())!;
+		expect((await save.boundingBox())!.y).toBeGreaterThan(field.y + field.height);
 	});
 });
 
@@ -216,6 +520,45 @@ test.describe('Improve with AI', () => {
 		await expect(page.getByRole('heading', { name: 'Spicy Lentil Dal', level: 1 })).toBeVisible();
 		await expect(page.getByText('Too bland last time.')).toBeVisible();
 		expect(await db.recipeTitles(user.familyId)).toEqual(['Spicy Lentil Dal']);
+	});
+});
+
+test.describe('Improve with AI highlights', () => {
+	test('switching units does not mark lines the AI left alone', async ({
+		page,
+		user,
+		db,
+		fakes,
+		key
+	}) => {
+		const recipeId = await db.insertRecipe(user.familyId, user.id, {
+			title: `Marked Dal ${key}`,
+			ingredients: [{ raw: '200 g lentils', amount: 200, unit: 'g', name: 'lentils' }],
+			instructions: ['Simmer.']
+		});
+		const ingredient = { unit: 'g', note: null, density_key: 'none' };
+		await fakes.queueRecipe(key, {
+			title: 'Basil Dal',
+			ingredients: [
+				{ ...ingredient, item: 'lentils', quantity: 200 },
+				{ ...ingredient, item: 'basil', quantity: 5 }
+			],
+			instructions: ['Simmer.']
+		});
+
+		await page.goto(`/recipes/${recipeId}/ai-improve`);
+		await changePrompt(page, 'add basil');
+		await expect(previewTitle(page, 'Basil Dal')).toBeVisible();
+		await expect(page.locator('mark')).toHaveText(['5 g basil']);
+
+		await page.getByRole('button', { name: 'Metric (g, ml, °C)' }).click();
+		const units = page.getByLabel('Units');
+		await units.selectOption({ label: 'Imperial (oz, cups, °F)' });
+		await expect(page.getByText('200 g lentils')).toBeHidden();
+		await expect(page.locator('mark')).toHaveCount(0);
+
+		await units.selectOption({ label: 'Metric (g, ml, °C)' });
+		await expect(page.locator('mark')).toHaveText(['5 g basil']);
 	});
 });
 

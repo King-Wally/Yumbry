@@ -113,7 +113,7 @@ function hasChange(segments: Segment[]): boolean {
 
 /** Line-level diff: identical lines are aligned first, then the lines between two anchors are
  * paired up by position and word-diffed. A line with no partner is highlighted whole. */
-function listDiff(a: string[], b: string[]): [Segment[][], Segment[][], number] {
+export function listDiff(a: string[], b: string[]): [Segment[][], Segment[][], number] {
 	const left: Segment[][] = [];
 	const right: Segment[][] = [];
 	let changes = 0;

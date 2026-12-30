@@ -2,6 +2,8 @@
 	import { Users } from '@lucide/svelte';
 	import { m } from '#lib/paraglide/messages.js';
 	import type { AiRecipeDraft } from '#lib/shared/ai/recipe-draft.ts';
+	import type { Segment } from '#lib/shared/recipe/diff.ts';
+	import DiffText from '#lib/components/versions/DiffText.svelte';
 	import IngredientList from '#lib/components/recipe/IngredientList.svelte';
 	import InstructionList from '#lib/components/recipe/InstructionList.svelte';
 	import NutritionStats from '#lib/components/recipe/NutritionStats.svelte';
@@ -11,9 +13,13 @@
 	/** A read-only rendering of an AI draft, beside the chat that shapes it. */
 	interface Props {
 		draft: AiRecipeDraft | null;
+		/** The draft's own lines, with what the last change touched flagged. */
+		changes?: { ingredients: Segment[][]; instructions: Segment[][] } | null;
 	}
 
-	let { draft }: Props = $props();
+	let { draft, changes = null }: Props = $props();
+
+	const markClass = 'bg-clay/20';
 </script>
 
 {#if !draft}
@@ -65,7 +71,16 @@
 
 		<section>
 			<h3 class="mb-2 font-serif text-lg text-stone-900">{m.recipe_preview_ingredients()}</h3>
-			<IngredientList items={draft.ingredients.map((text, i) => ({ key: i, text }))} />
+			<IngredientList items={draft.ingredients.map((text, i) => ({ key: i, text }))}>
+				{#snippet line(index)}
+					<DiffText
+						segments={changes?.ingredients[index] ?? [
+							{ text: draft.ingredients[index], changed: false }
+						]}
+						{markClass}
+					/>
+				{/snippet}
+			</IngredientList>
 		</section>
 
 		<section>
@@ -76,7 +91,16 @@
 					step_number: step.step_number,
 					text: step.text
 				}))}
-			/>
+			>
+				{#snippet line(index)}
+					<DiffText
+						segments={changes?.instructions[index] ?? [
+							{ text: draft.instructions[index].text, changed: false }
+						]}
+						{markClass}
+					/>
+				{/snippet}
+			</InstructionList>
 		</section>
 	</div>
 {/if}
